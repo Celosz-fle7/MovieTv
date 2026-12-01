@@ -1,0 +1,51 @@
+package com.nobuzero.stream.presentation
+
+import com.nobuzero.stream.core.zone.ZoneId
+import com.nobuzero.stream.domain.AppSettings
+import com.nobuzero.stream.domain.Media
+import com.nobuzero.stream.presentation.controllers.SettingsSelectorPopup
+
+sealed interface ZoneUiState {
+    data object Loading : ZoneUiState
+    data object Empty : ZoneUiState
+    data class Content(val count: Int, val fromCache: Boolean = false) : ZoneUiState
+    data class Error(val message: String, val recoverable: Boolean = true) : ZoneUiState
+}
+
+enum class AppDestination { HOME, DISCOVER, SEARCH, MY_LIST, MOVIES, SERIES, SETTINGS, PROFILE }
+
+enum class PlayerPopupZone { NONE, QUALITY, SUBTITLE, AUDIO, MIRROR }
+
+data class ShellNavState(
+    val destination: AppDestination = AppDestination.HOME,
+    val activeZoneId: String? = null,
+    val error: String? = null
+)
+
+sealed interface StreamIntent {
+    data object LoadHome : StreamIntent
+    data class RetryZone(val zoneId: ZoneId) : StreamIntent
+    data class Navigate(val destination: AppDestination) : StreamIntent
+    data class SearchChanged(val query: String) : StreamIntent
+    data class SelectMedia(val media: Media, val sourceZone: ZoneId? = null) : StreamIntent
+    data object CloseDetail : StreamIntent
+    data object ToggleMyList : StreamIntent
+    data class ToggleMediaMyList(val media: Media) : StreamIntent
+    data class RequestPlayback(val episodeId: String? = null) : StreamIntent
+    data object ClosePlayer : StreamIntent
+    data object TogglePlayerControls : StreamIntent
+    data class OpenPlayerPopup(val popup: PlayerPopupZone, val triggerKey: String) : StreamIntent
+    data object ClosePlayerPopup : StreamIntent
+    data class SwitchProfile(val profileId: String) : StreamIntent
+    data class ToggleProfileKids(val profileId: String) : StreamIntent
+    data object SignOutProfile : StreamIntent
+    data class UpdateSettings(val transform: (AppSettings) -> AppSettings) : StreamIntent
+    data class OpenSettingsSelector(val popup: SettingsSelectorPopup) : StreamIntent
+    data object CloseSettingsSelector : StreamIntent
+    data object ResetSettings : StreamIntent
+    data object ClearAppCache : StreamIntent
+    data class OnZoneItemFocused(val zoneId: ZoneId, val itemKey: String) : StreamIntent
+    data object ClearFocusRestore : StreamIntent
+    data object ClearSelection : StreamIntent
+    data object ErrorDismissed : StreamIntent
+}

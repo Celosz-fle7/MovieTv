@@ -1,0 +1,2 @@
+Generate the Gradle wrapper with a local Gradle installation: gradle wrapper --gradle-version 8.9
+Commit gradlew, gradlew.bat, and gradle/wrapper/* to the repository.

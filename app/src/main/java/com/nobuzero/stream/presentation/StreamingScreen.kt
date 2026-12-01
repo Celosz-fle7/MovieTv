@@ -1,0 +1,75 @@
+package com.nobuzero.stream.presentation
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nobuzero.stream.features.mobile.detail.MobileDetailZone
+import com.nobuzero.stream.features.mobile.home.MobileHomeZone
+import com.nobuzero.stream.features.mobile.player.MobilePlayerZone
+import com.nobuzero.stream.features.tv.detail.TvDetailZone
+import com.nobuzero.stream.features.tv.player.TvPlayerZone
+import com.nobuzero.stream.features.tv.shell.TvShellZone
+import com.nobuzero.stream.player.PlayerController
+
+@Composable
+fun StreamingScreen(
+    viewModel: StreamViewModel,
+    isTv: Boolean,
+    playerController: PlayerController,
+    modifier: Modifier = Modifier
+) {
+    val shell by viewModel.shell.collectAsStateWithLifecycle()
+    val detailSlice by viewModel.detailController.slice.collectAsStateWithLifecycle()
+    val playerSlice by viewModel.playerControllerZone.slice.collectAsStateWithLifecycle()
+    val playerState by playerController.runtimeState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(playerSlice.streamSource) {
+        playerSlice.streamSource?.let { playerController.play(it) }
+    }
+
+    LaunchedEffect(playerSlice.visible) {
+        if (!playerSlice.visible) {
+            val (pos, dur) = playerController.pauseAndSnapshotPosition()
+            viewModel.recordWatchProgress(pos, dur)
+            playerController.stopPlayback()
+        }
+    }
+
+    BackHandler(enabled = viewModel.hasActiveBackTarget()) {
+        viewModel.dispatchBack()
+    }
+
+    Box(modifier.fillMaxSize().background(Color(0xFF090B10))) {
+        if (isTv) TvShellZone(viewModel, Modifier.fillMaxSize())
+        else MobileHomeZone(viewModel, Modifier.fillMaxSize())
+
+        if (detailSlice.selected != null) {
+            if (isTv) TvDetailZone(viewModel) { viewModel.dispatch(StreamIntent.CloseDetail) }
+            else MobileDetailZone(viewModel) { viewModel.dispatch(StreamIntent.CloseDetail) }
+        }
+
+        if (playerSlice.visible) {
+            if (isTv) TvPlayerZone(playerState, playerController, viewModel)
+            else MobilePlayerZone(playerState, playerController, viewModel)
+        }
+
+        if (shell.error != null) {
+            AlertDialog(
+                onDismissRequest = { viewModel.dispatch(StreamIntent.ErrorDismissed) },
+                confirmButton = { TextButton(onClick = { viewModel.dispatch(StreamIntent.ErrorDismissed) }) { Text("OK") } },
+                title = { Text("Application message") },
+                text = { Text(shell.error.orEmpty()) }
+            )
+        }
+    }
+}
