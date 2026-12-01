@@ -174,8 +174,10 @@ class PlayerController(
         val paramsBuilder = trackSelector.buildUponParameters()
             .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
             .setForceLowestBitrate(false)
-        if (codecPlan.maxSupportedWidth != null && codecPlan.maxSupportedHeight != null) {
-            paramsBuilder.setMaxVideoSize(codecPlan.maxSupportedWidth, codecPlan.maxSupportedHeight)
+        val maxW = codecPlan.maxSupportedWidth
+        val maxH = codecPlan.maxSupportedHeight
+        if (maxW != null && maxH != null) {
+            paramsBuilder.setMaxVideoSize(maxW, maxH)
         }
         trackSelector.parameters = paramsBuilder.build()
 
