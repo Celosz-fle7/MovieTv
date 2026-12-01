@@ -61,7 +61,10 @@ class NamespacedMemoryCache(
             getFresh<T>(namespace, key)?.let { return FetchResult(it, fromCache = true, stale = false) }
         }
         val fullKey = compositeKey(namespace, key)
-        val lock = inFlightLocks.computeIfAbsent(fullKey) { Mutex() }
+        val lock = inFlightLocks[fullKey] ?: run {
+            val newLock = Mutex()
+            inFlightLocks.putIfAbsent(fullKey, newLock) ?: newLock
+        }
         return lock.withLock {
             if (!forceRefresh) {
                 getFresh<T>(namespace, key)?.let { return@withLock FetchResult(it, fromCache = true, stale = false) }
