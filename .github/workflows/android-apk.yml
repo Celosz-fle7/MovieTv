@@ -33,7 +33,9 @@ jobs:
         run: cargo test --lib
 
       - name: Install cargo-ndk
-        uses: taiki-e/install-action@cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
 
       - name: Build Rust Android libraries
         working-directory: native/rust-engine
