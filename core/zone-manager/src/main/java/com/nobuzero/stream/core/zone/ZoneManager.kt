@@ -127,7 +127,9 @@ class ZoneManager {
         mutableZones.update { current ->
             val next = current.toMutableMap()
             ids.forEach { id ->
-                next.putIfAbsent(id, ZoneSnapshot(id, ZoneLifecycle.CREATED))
+                if (!next.containsKey(id)) {
+                    next[id] = ZoneSnapshot(id, ZoneLifecycle.CREATED)
+                }
             }
             next
         }
