@@ -72,6 +72,7 @@ data class PlayerRuntimeState(
  * streams with Rust multi-codec inspection (avc1/vp9/av01/hevc/any), MediaCodecList fallback,
  * mirror failover, audio focus, low-RAM TV buffer tuning, and micro-zone track selection.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerController(
     context: Context,
     private val streamInspector: NativeStreamInspector = NativeStreamInspector(),
