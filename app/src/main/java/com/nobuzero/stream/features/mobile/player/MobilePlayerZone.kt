@@ -36,6 +36,7 @@ import com.nobuzero.stream.ui.theme.AppTokens
 import com.nobuzero.stream.ui.theme.NobuzeroTheme
 import kotlinx.coroutines.delay
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun MobilePlayerZone(
     playerState: PlayerRuntimeState,

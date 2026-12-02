@@ -13,6 +13,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.nobuzero.stream.player.PlayerController
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun PlayerSurfaceSubZone(
     playerController: PlayerController,
