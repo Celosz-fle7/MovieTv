@@ -7,6 +7,92 @@ enum class CodecPreference { AUTO, AV01, VP9, AVC1, HEVC }
 enum class BufferProfile { AUTO_RAM, LOW_RAM_1GB, STANDARD_1_5GB, HIGH_RAM_2GB_PLUS }
 enum class SubtitleSize { SMALL, MEDIUM, LARGE, EXTRA_LARGE }
 
+enum class ThemePreset(val label: String) {
+    MIDNIGHT("Midnight"),
+    AMOLED("AMOLED Black"),
+    OCEAN("Deep Ocean"),
+    EMERALD("Emerald"),
+    ROSE("Rose Noir"),
+    SLATE("Slate")
+}
+
+enum class CardShape(val label: String) {
+    ROUND_8("Compact 8dp"),
+    ROUND_12("Soft 12dp"),
+    ROUND_16("Round 16dp"),
+    PILL("Pill 22dp")
+}
+
+enum class PosterRatio(val label: String) {
+    PORTRAIT_2_3("Poster 2:3"),
+    POSTER_3_4("Poster 3:4"),
+    LANDSCAPE_16_9("Landscape 16:9")
+}
+
+enum class NavBarStyle(val label: String) {
+    PILL("Pill Highlight"),
+    UNDERLINE("Underline"),
+    MINIMAL("Minimal")
+}
+
+enum class HeroStyle(val label: String) {
+    BACKDROP("Full Backdrop"),
+    COMPACT("Compact Card")
+}
+
+enum class HomeDensity(val label: String) {
+    COMPACT("Compact"),
+    COMFORTABLE("Comfortable"),
+    SPACIOUS("Spacious")
+}
+
+enum class RailStyle(val label: String) {
+    POSTER("Poster Rail"),
+    THUMBNAIL("Wide Thumbnail")
+}
+
+enum class SubtitleBackground(val label: String) {
+    NONE("None"),
+    DIM("Dim"),
+    SOLID("Solid")
+}
+
+enum class VideoFit(val label: String) {
+    FIT("Fit (letterbox)"),
+    FILL("Fill"),
+    ZOOM("Zoom (crop)")
+}
+
+data class ThemeConfig(
+    val preset: ThemePreset = ThemePreset.MIDNIGHT,
+    val accentArgb: Long = 0xFFB8C7FF,
+    val amoled: Boolean = false,
+    val cardShape: CardShape = CardShape.ROUND_12,
+    val posterRatio: PosterRatio = PosterRatio.PORTRAIT_2_3,
+    val showCardMeta: Boolean = true,
+    val showMaturityBadge: Boolean = true,
+    val navBarStyle: NavBarStyle = NavBarStyle.PILL,
+    val navLabelsVisible: Boolean = true,
+    val heroStyle: HeroStyle = HeroStyle.BACKDROP,
+    val railStyle: RailStyle = RailStyle.POSTER,
+    val homeDensity: HomeDensity = HomeDensity.COMFORTABLE,
+    val showTrending: Boolean = true,
+    val showContinueWatching: Boolean = true,
+    val showPopular: Boolean = true
+)
+
+data class PlayerUiConfig(
+    val doubleTapSeek: Boolean = true,
+    val gestureBrightnessVolume: Boolean = true,
+    val gestureSensitivity: Float = 0.5f,
+    val autoHideControlsSeconds: Int = 4,
+    val showRemainingTime: Boolean = false,
+    val resumeOnRelaunch: Boolean = true,
+    val tapToPause: Boolean = true,
+    val subtitleBackground: SubtitleBackground = SubtitleBackground.DIM,
+    val videoFit: VideoFit = VideoFit.FIT
+)
+
 data class UserProfile(
     val id: String,
     val name: String,
@@ -48,7 +134,11 @@ data class AppSettings(
     val heroAutoPreview: Boolean = false,
     val mobileGestureControls: Boolean = true,
     // 6. Downloads (Mobile)
-    val downloadWifiOnly: Boolean = true
+    val downloadWifiOnly: Boolean = true,
+    // 7. Appearance personalization
+    val theme: ThemeConfig = ThemeConfig(),
+    // 8. Player UI personalization
+    val playerUi: PlayerUiConfig = PlayerUiConfig()
 )
 
 interface ProfileRepository {

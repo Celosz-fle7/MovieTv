@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.nobuzero.stream.player.PlayerController
 
@@ -16,7 +17,8 @@ import com.nobuzero.stream.player.PlayerController
 fun PlayerSurfaceSubZone(
     playerController: PlayerController,
     isBuffering: Boolean,
-    onSurfaceTap: () -> Unit
+    onSurfaceTap: () -> Unit,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT
 ) {
     Box(Modifier.fillMaxSize()) {
         AndroidView(
@@ -25,9 +27,14 @@ fun PlayerSurfaceSubZone(
                     player = playerController.player
                     useController = false
                     keepScreenOn = true
+                    this.resizeMode = resizeMode
                 }
             },
-            update = { it.player = playerController.player; it.keepScreenOn = true },
+            update = {
+                it.player = playerController.player
+                it.keepScreenOn = true
+                it.resizeMode = resizeMode
+            },
             modifier = Modifier.fillMaxSize().clickable(onClick = onSurfaceTap)
         )
         if (isBuffering) {

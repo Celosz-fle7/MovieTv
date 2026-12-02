@@ -30,6 +30,7 @@ import com.nobuzero.stream.player.PlayerRuntimeState
 import com.nobuzero.stream.presentation.PlayerPopupZone
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 @Composable
 fun PlayerControlBarSubZone(
@@ -42,6 +43,7 @@ fun PlayerControlBarSubZone(
     vm: StreamViewModel,
     modifier: Modifier = Modifier
 ) {
+    val tokens = NobuzeroTheme.tokens
     val playPauseRequester = remember { FocusRequester() }
     val qualityBtnRequester = remember { FocusRequester() }
     val subtitleBtnRequester = remember { FocusRequester() }
@@ -84,7 +86,7 @@ fun PlayerControlBarSubZone(
             ) {
                 Text(
                     "$title  ·  ${playerState.streamFormat} (${playerState.detectedCodecs.joinToString("/").uppercase()}) · Mirror ${playerState.activeMirrorIndex + 1}/${playerState.totalMirrors}",
-                    color = Color(0xFFB8C7FF),
+                    color = tokens.primary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -146,7 +148,7 @@ fun PlayerControlBarSubZone(
                     ) { vm.dispatch(StreamIntent.OpenPlayerPopup(PlayerPopupZone.MIRROR, "player_btn_mirror")) }
                 }
             }
-            playerState.playbackError?.let { Text(it, color = Color(0xFFFF9B9B), fontSize = 13.sp) }
+            playerState.playbackError?.let { Text(it, color = tokens.danger, fontSize = 13.sp) }
         }
     }
 }
@@ -162,6 +164,7 @@ private fun PlayerActionChip(
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    val tokens = NobuzeroTheme.tokens
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -170,13 +173,13 @@ private fun PlayerActionChip(
                 focused = it.isFocused
                 if (it.isFocused) vm.dispatch(StreamIntent.OnZoneItemFocused(zoneId, itemKey))
             }
-            .background(if (focused) Color(0xFF33456F) else Color(0xCC171C27), RoundedCornerShape(8.dp))
-            .border(1.dp, if (focused) Color(0xFFB8C7FF) else Color(0xFF2D3B59), RoundedCornerShape(8.dp))
+            .background(if (focused) tokens.surfaceFocus else tokens.surface.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+            .border(1.dp, if (focused) tokens.borderFocus else tokens.border, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .focusable()
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Image(painter = painterResource(iconRes), contentDescription = label, modifier = Modifier.size(16.dp))
-        Text(text = label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(text = label, color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }

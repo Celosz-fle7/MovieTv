@@ -2,76 +2,109 @@ package com.nobuzero.stream.features.mobile.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nobuzero.stream.domain.CodecPreference
-import com.nobuzero.stream.domain.DecoderPreference
-import com.nobuzero.stream.presentation.StreamIntent
+import com.nobuzero.stream.features.tv.settings.appearance.AppearanceSubZone
+import com.nobuzero.stream.features.tv.settings.codec.CodecDecoderSubZone
+import com.nobuzero.stream.features.tv.settings.homelayout.HomeLayoutSubZone
+import com.nobuzero.stream.features.tv.settings.network.NetworkMirrorsSubZone
+import com.nobuzero.stream.features.tv.settings.playback.PlaybackSubZone
+import com.nobuzero.stream.features.tv.settings.playerui.PlayerUiSubZone
+import com.nobuzero.stream.features.tv.settings.popup.SettingsSelectorPopupSubZone
+import com.nobuzero.stream.features.tv.settings.storage.StorageCacheSubZone
+import com.nobuzero.stream.features.tv.settings.subtitleaudio.SubtitleAudioSubZone
+import com.nobuzero.stream.features.tv.settings.system.SystemInfoSubZone
 import com.nobuzero.stream.presentation.StreamViewModel
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
+
+private enum class MobileSettingsGroup(val label: String) {
+    APPEARANCE("Theme"),
+    HOME("Home Layout"),
+    PLAYER("Player"),
+    PLAYBACK("Playback"),
+    CODEC("Codec"),
+    SUBTITLE_AUDIO("Subtitle / Audio"),
+    NETWORK("Network"),
+    STORAGE("Storage"),
+    SYSTEM("System")
+}
 
 @Composable
 fun MobileSettingsZone(vm: StreamViewModel) {
     val settingsSlice by vm.settingsController.slice.collectAsStateWithLifecycle()
-    val s = settingsSlice.settings
-    val qualities = listOf("Auto", "1080p", "720p", "480p")
+    val tokens = NobuzeroTheme.tokens
+    var activeGroup by remember { mutableStateOf(MobileSettingsGroup.APPEARANCE) }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { Text("Settings", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-        item {
-            MobileSettingItem("Playback · Default Quality", s.defaultQuality) {
-                val next = qualities[(qualities.indexOf(s.defaultQuality) + 1) % qualities.size]
-                vm.dispatch(StreamIntent.UpdateSettings { it.copy(defaultQuality = next) })
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
+            item {
+                Column {
+                    Text("Settings", color = tokens.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Personalize theme, home layout, and the player.",
+                        color = tokens.textSecondary,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MobileSettingsGroup.entries.forEach { group ->
+                            val selected = group == activeGroup
+                            Text(
+                                group.label,
+                                color = if (selected) tokens.textPrimary else tokens.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(if (selected) tokens.surfaceFocus else tokens.surface)
+                                    .clickable { activeGroup = group }
+                                    .padding(horizontal = 13.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
             }
-            MobileSettingItem("Playback · Autoplay Next", if (s.autoplayNextEpisode) "ON" else "OFF") {
-                vm.dispatch(StreamIntent.UpdateSettings { it.copy(autoplayNextEpisode = !it.autoplayNextEpisode) })
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (activeGroup) {
+                        MobileSettingsGroup.APPEARANCE -> AppearanceSubZone(settingsSlice.settings, vm)
+                        MobileSettingsGroup.HOME -> HomeLayoutSubZone(settingsSlice.settings, vm)
+                        MobileSettingsGroup.PLAYER -> PlayerUiSubZone(settingsSlice.settings, vm)
+                        MobileSettingsGroup.PLAYBACK -> PlaybackSubZone(settingsSlice.settings, vm)
+                        MobileSettingsGroup.CODEC -> CodecDecoderSubZone(settingsSlice.settings, vm)
+                        MobileSettingsGroup.SUBTITLE_AUDIO -> SubtitleAudioSubZone(settingsSlice.settings, vm)
+                        MobileSettingsGroup.NETWORK -> NetworkMirrorsSubZone(settingsSlice.settings, vm)
+                        MobileSettingsGroup.STORAGE -> StorageCacheSubZone(vm)
+                        MobileSettingsGroup.SYSTEM -> SystemInfoSubZone(settingsSlice.deviceCodecSummary, vm)
+                    }
+                }
             }
-            MobileSettingItem("Codec · Decoder Mode", s.decoderPreference.name) {
-                val all = DecoderPreference.entries
-                vm.dispatch(StreamIntent.UpdateSettings { it.copy(decoderPreference = all[(it.decoderPreference.ordinal + 1) % all.size]) })
-            }
-            MobileSettingItem("Codec · Preferred Codec", s.codecPreference.name) {
-                val all = CodecPreference.entries
-                vm.dispatch(StreamIntent.UpdateSettings { it.copy(codecPreference = all[(it.codecPreference.ordinal + 1) % all.size]) })
-            }
-            MobileSettingItem("Subtitles · Default Language", s.defaultSubtitleLanguage.uppercase()) {
-                val next = if (s.defaultSubtitleLanguage == "id") "en" else "id"
-                vm.dispatch(StreamIntent.UpdateSettings { it.copy(defaultSubtitleLanguage = next) })
-            }
-            MobileSettingItem("Network · Cellular Data Saver", if (s.cellularDataSaver) "ON" else "OFF") {
-                vm.dispatch(StreamIntent.UpdateSettings { it.copy(cellularDataSaver = !it.cellularDataSaver) })
-            }
-            MobileSettingItem("Player · Gesture Brightness/Volume", if (s.mobileGestureControls) "ON" else "OFF") {
-                vm.dispatch(StreamIntent.UpdateSettings { it.copy(mobileGestureControls = !it.mobileGestureControls) })
-            }
-            MobileSettingItem("Storage · Clear Catalog Cache", "Flush all micro-zone caches") {
-                vm.dispatch(StreamIntent.ClearAppCache)
-            }
-            MobileSettingItem("System · Device Codecs", settingsSlice.deviceCodecSummary) { }
         }
-    }
-}
 
-@Composable
-private fun MobileSettingItem(title: String, value: String, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .background(Color(0xFF171C27), RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(14.dp)
-    ) {
-        Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, color = Color(0xFFB8C7FF), fontSize = 12.sp)
+        settingsSlice.activeSelectorPopup?.let { popup ->
+            SettingsSelectorPopupSubZone(popup = popup, vm = vm)
+        }
     }
 }

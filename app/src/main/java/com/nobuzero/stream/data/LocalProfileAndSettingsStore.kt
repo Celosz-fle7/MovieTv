@@ -62,8 +62,39 @@ class LocalProfileAndSettingsStore(context: Context) : ProfileRepository, AppPre
         appLanguage = prefs.getString("app_lang", "id") ?: "id",
         heroAutoPreview = prefs.getBoolean("hero_auto_preview", false),
         mobileGestureControls = prefs.getBoolean("mobile_gestures", true),
-        downloadWifiOnly = prefs.getBoolean("download_wifi_only", true)
+        downloadWifiOnly = prefs.getBoolean("download_wifi_only", true),
+        theme = ThemeConfig(
+            preset = enumPref("t_preset", ThemePreset.MIDNIGHT),
+            accentArgb = prefs.getLong("t_accent", 0xFFB8C7FF),
+            amoled = prefs.getBoolean("t_amoled", false),
+            cardShape = enumPref("t_card", CardShape.ROUND_12),
+            posterRatio = enumPref("t_poster", PosterRatio.PORTRAIT_2_3),
+            showCardMeta = prefs.getBoolean("t_meta", true),
+            showMaturityBadge = prefs.getBoolean("t_badge", true),
+            navBarStyle = enumPref("t_nav", NavBarStyle.PILL),
+            navLabelsVisible = prefs.getBoolean("t_navlabels", true),
+            heroStyle = enumPref("t_hero", HeroStyle.BACKDROP),
+            railStyle = enumPref("t_rail", RailStyle.POSTER),
+            homeDensity = enumPref("t_density", HomeDensity.COMFORTABLE),
+            showTrending = prefs.getBoolean("t_show_trending", true),
+            showContinueWatching = prefs.getBoolean("t_show_cw", true),
+            showPopular = prefs.getBoolean("t_show_popular", true)
+        ),
+        playerUi = PlayerUiConfig(
+            doubleTapSeek = prefs.getBoolean("p_doubletap", true),
+            gestureBrightnessVolume = prefs.getBoolean("p_gesture", true),
+            gestureSensitivity = prefs.getFloat("p_sensitivity", 0.5f),
+            autoHideControlsSeconds = prefs.getInt("p_autohide", 4),
+            showRemainingTime = prefs.getBoolean("p_remaining", false),
+            resumeOnRelaunch = prefs.getBoolean("p_resume", true),
+            tapToPause = prefs.getBoolean("p_tappause", true),
+            subtitleBackground = enumPref("p_subbg", SubtitleBackground.DIM),
+            videoFit = enumPref("p_fit", VideoFit.FIT)
+        )
     )
+
+    private inline fun <reified T : Enum<T>> enumPref(key: String, default: T): T =
+        runCatching { enumValueOf<T>(prefs.getString(key, default.name)!!) }.getOrDefault(default)
 
     override fun observeSession(): Flow<AccountSession> = _session.asStateFlow()
     override fun observeProfiles(): Flow<List<UserProfile>> = _profiles.asStateFlow()
@@ -135,6 +166,30 @@ class LocalProfileAndSettingsStore(context: Context) : ProfileRepository, AppPre
             .putBoolean("hero_auto_preview", s.heroAutoPreview)
             .putBoolean("mobile_gestures", s.mobileGestureControls)
             .putBoolean("download_wifi_only", s.downloadWifiOnly)
+            .putString("t_preset", s.theme.preset.name)
+            .putLong("t_accent", s.theme.accentArgb)
+            .putBoolean("t_amoled", s.theme.amoled)
+            .putString("t_card", s.theme.cardShape.name)
+            .putString("t_poster", s.theme.posterRatio.name)
+            .putBoolean("t_meta", s.theme.showCardMeta)
+            .putBoolean("t_badge", s.theme.showMaturityBadge)
+            .putString("t_nav", s.theme.navBarStyle.name)
+            .putBoolean("t_navlabels", s.theme.navLabelsVisible)
+            .putString("t_hero", s.theme.heroStyle.name)
+            .putString("t_rail", s.theme.railStyle.name)
+            .putString("t_density", s.theme.homeDensity.name)
+            .putBoolean("t_show_trending", s.theme.showTrending)
+            .putBoolean("t_show_cw", s.theme.showContinueWatching)
+            .putBoolean("t_show_popular", s.theme.showPopular)
+            .putBoolean("p_doubletap", s.playerUi.doubleTapSeek)
+            .putBoolean("p_gesture", s.playerUi.gestureBrightnessVolume)
+            .putFloat("p_sensitivity", s.playerUi.gestureSensitivity)
+            .putInt("p_autohide", s.playerUi.autoHideControlsSeconds)
+            .putBoolean("p_remaining", s.playerUi.showRemainingTime)
+            .putBoolean("p_resume", s.playerUi.resumeOnRelaunch)
+            .putBoolean("p_tappause", s.playerUi.tapToPause)
+            .putString("p_subbg", s.playerUi.subtitleBackground.name)
+            .putString("p_fit", s.playerUi.videoFit.name)
             .apply()
     }
 }

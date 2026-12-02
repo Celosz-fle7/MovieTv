@@ -34,46 +34,50 @@ import com.nobuzero.stream.core.zone.ZoneId
 import com.nobuzero.stream.domain.Media
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 /**
- * Bounded-decode poster card with PNG fallback artwork, bottom scrim PNG,
- * crisp 1.5dp border, and high-contrast 2dp D-pad focus border.
+ * Bounded-decode poster card using the shared design tokens: real aspect-ratio
+ * poster art, tonal focus surface, and optional metadata/badge toggles.
  */
 @Composable
 fun BoundedPosterTile(
     media: Media,
     zoneId: ZoneId,
     vm: StreamViewModel,
-    cardWidth: Dp,
-    posterHeight: Dp,
+    modifier: Modifier = Modifier,
+    cardWidth: Dp? = null,
     progressRatio: Float? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    val tokens = NobuzeroTheme.tokens
     val context = LocalContext.current
     val request = remember(media.posterUrl) {
         media.posterUrl?.takeIf(String::isNotBlank)?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
-                .size(320, 480)
+                .size(420, 630)
                 .precision(Precision.INEXACT)
                 .build()
         }
     }
 
-    val shape = RoundedCornerShape(12.dp)
-    val borderColor = if (focused) Color(0xFFB8C7FF) else Color(0xFF26324A)
-    val borderWidth = if (focused) 2.dp else 1.dp
+    val baseModifier = if (cardWidth != null) modifier.width(cardWidth) else modifier.fillMaxWidth()
 
     Column(
-        Modifier
-            .width(cardWidth)
+        baseModifier
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) vm.dispatch(StreamIntent.OnZoneItemFocused(zoneId, media.id))
             }
-            .background(if (focused) Color(0xFF283654) else Color(0xFF171C27), shape)
-            .border(borderWidth, borderColor, shape)
+            .clip(tokens.cardShape)
+            .background(if (focused) tokens.surfaceFocus else tokens.surface)
+            .border(
+                width = if (focused) 1.5.dp else 0.dp,
+                color = if (focused) tokens.borderFocus else Color.Transparent,
+                shape = tokens.cardShape
+            )
             .clickable(onClick = onClick)
             .focusable()
             .padding(8.dp)
@@ -81,9 +85,9 @@ fun BoundedPosterTile(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(posterHeight)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF1B2334)),
+                .aspectRatio(tokens.cardAspect)
+                .clip(tokens.cardShape)
+                .background(tokens.surfaceElevated),
             contentAlignment = Alignment.Center
         ) {
             Image(
@@ -106,35 +110,52 @@ fun BoundedPosterTile(
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxWidth().height(52.dp).align(Alignment.BottomCenter)
             )
-            media.maturityRating?.let { badge ->
-                Text(
-                    badge,
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .background(Color(0xCC090B10), RoundedCornerShape(4.dp))
-                        .border(1.dp, Color(0x55B8C7FF), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 5.dp, vertical = 2.dp)
-                )
+            if (tokens.showMaturityBadge) {
+                media.maturityRating?.let { badge ->
+                    Text(
+                        badge,
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .background(Color(0xCC090B10), RoundedCornerShape(4.dp))
+                            .border(1.dp, tokens.primary.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    )
+                }
             }
         }
         if (progressRatio != null && progressRatio > 0f) {
             Spacer(Modifier.height(6.dp))
-            Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0xFF2B3447), RoundedCornerShape(2.dp))) {
+            Box(Modifier.fillMaxWidth().height(4.dp).background(tokens.surfaceElevated, RoundedCornerShape(2.dp))) {
                 Box(
                     Modifier
                         .fillMaxWidth(progressRatio.coerceIn(0.05f, 1f))
                         .height(4.dp)
-                        .background(Color(0xFFB8C7FF), RoundedCornerShape(2.dp))
+                        .background(tokens.primary, RoundedCornerShape(2.dp))
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(media.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        Text("${media.year ?: "—"} · ${media.type.uppercase()}", color = Color(0xFF9EACD0), fontSize = 11.sp)
+        if (tokens.showCardMeta) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                media.title,
+                color = tokens.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp
+            )
+            Text(
+                "${media.year ?: "—"} · ${media.type.uppercase()}",
+                color = tokens.textSecondary,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -145,11 +166,12 @@ fun BoundedMediaGrid(
     vm: StreamViewModel,
     columns: Int
 ) {
+    val tokens = NobuzeroTheme.tokens
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns.coerceAtLeast(2)),
         modifier = Modifier.fillMaxSize().focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         items(
@@ -161,8 +183,7 @@ fun BoundedMediaGrid(
                 media = item,
                 zoneId = zoneId,
                 vm = vm,
-                cardWidth = 180.dp,
-                posterHeight = 140.dp
+                modifier = Modifier.fillMaxWidth()
             ) { vm.dispatch(StreamIntent.SelectMedia(item, zoneId)) }
         }
     }
@@ -170,14 +191,15 @@ fun BoundedMediaGrid(
 
 @Composable
 fun FixedZoneRailSkeleton(cardWidth: Dp, cardHeight: Dp, count: Int = 4) {
+    val tokens = NobuzeroTheme.tokens
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         repeat(count) {
             Box(
                 Modifier
                     .width(cardWidth)
                     .height(cardHeight)
-                    .background(Color(0xFF171C27), RoundedCornerShape(12.dp))
-                    .border(1.dp, Color(0xFF26324A), RoundedCornerShape(12.dp))
+                    .background(tokens.surface, tokens.cardShape)
+                    .border(1.dp, tokens.border, tokens.cardShape)
             )
         }
     }
@@ -185,17 +207,19 @@ fun FixedZoneRailSkeleton(cardWidth: Dp, cardHeight: Dp, count: Int = 4) {
 
 @Composable
 fun FixedHeroSkeleton(height: Dp) {
+    val tokens = NobuzeroTheme.tokens
     Box(
         Modifier
             .fillMaxWidth()
             .height(height)
-            .background(Color(0xFF171C27), RoundedCornerShape(18.dp))
-            .border(1.dp, Color(0xFF26324A), RoundedCornerShape(18.dp))
+            .background(tokens.surface, RoundedCornerShape(18.dp))
+            .border(1.dp, tokens.border, RoundedCornerShape(18.dp))
     )
 }
 
 @Composable
 fun ZoneEmptyGraphic(label: String) {
+    val tokens = NobuzeroTheme.tokens
     Column(
         Modifier.fillMaxWidth().padding(vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -206,22 +230,24 @@ fun ZoneEmptyGraphic(label: String) {
             contentDescription = label,
             modifier = Modifier.size(140.dp, 94.dp)
         )
-        Text(label, color = Color.LightGray, fontSize = 14.sp)
+        Text(label, color = tokens.textSecondary, fontSize = 14.sp)
     }
 }
 
 @Composable
 fun ZoneReloadFallback(message: String, onReload: () -> Unit) {
+    val tokens = NobuzeroTheme.tokens
     var focused by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(message, color = Color(0xFFFF9B9B), modifier = Modifier.weight(1f, fill = false), fontSize = 13.sp)
+        Text(message, color = tokens.danger, modifier = Modifier.weight(1f, fill = false), fontSize = 13.sp)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .onFocusChanged { focused = it.isFocused }
-                .background(if (focused) Color(0xFF33456F) else Color(0xFF1B2334), RoundedCornerShape(8.dp))
-                .border(1.dp, Color(0xFF475C8A), RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (focused) tokens.surfaceFocus else tokens.surface)
+                .border(1.dp, tokens.border, RoundedCornerShape(8.dp))
                 .clickable(onClick = onReload)
                 .focusable()
                 .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -231,7 +257,7 @@ fun ZoneReloadFallback(message: String, onReload: () -> Unit) {
                 contentDescription = "Reload",
                 modifier = Modifier.size(16.dp)
             )
-            Text("Reload", color = Color(0xFFB8C7FF), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("Reload", color = tokens.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
     }
 }

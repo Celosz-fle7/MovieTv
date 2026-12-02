@@ -8,14 +8,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.Coil
 import com.nobuzero.stream.presentation.StreamViewModel
 import com.nobuzero.stream.presentation.StreamingScreen
 import com.nobuzero.stream.rendering.AppImageLoader
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 class MainActivity : ComponentActivity() {
     private lateinit var container: AppContainer
@@ -44,8 +45,9 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                val vm: StreamViewModel = viewModel(factory = factory)
+            val vm: StreamViewModel = viewModel(factory = factory)
+            val settingsSlice by vm.settingsController.slice.collectAsStateWithLifecycle()
+            NobuzeroTheme(theme = settingsSlice.settings.theme) {
                 StreamingScreen(
                     viewModel = vm,
                     isTv = isTv,

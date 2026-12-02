@@ -39,8 +39,7 @@ fun TvRecommendedZone(vm: StreamViewModel) {
                         media = media,
                         zoneId = ZoneIds.HOME_RAIL_POPULAR,
                         vm = vm,
-                        cardWidth = 190.dp,
-                        posterHeight = 115.dp
+                        cardWidth = 190.dp
                     ) { vm.dispatch(StreamIntent.SelectMedia(media, ZoneIds.HOME_RAIL_POPULAR)) }
                 }
             }

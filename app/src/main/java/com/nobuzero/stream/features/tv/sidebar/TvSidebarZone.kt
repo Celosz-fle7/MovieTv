@@ -27,6 +27,7 @@ import com.nobuzero.stream.domain.AccountSession
 import com.nobuzero.stream.presentation.AppDestination
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 private data class SidebarEntry(
     val dest: AppDestination,
@@ -49,23 +50,24 @@ fun TvSidebarZone(
         SidebarEntry(AppDestination.PROFILE, "Profile", R.drawable.ic_nav_profile),
         SidebarEntry(AppDestination.SETTINGS, "Settings", R.drawable.ic_nav_settings)
     )
+    val tokens = NobuzeroTheme.tokens
     Column(
         Modifier
             .width(204.dp)
             .fillMaxHeight()
-            .border(1.dp, Color(0xFF1B2334))
+            .border(1.dp, tokens.border)
             .padding(20.dp)
             .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("NOBUZERO", color = Color(0xFFB8C7FF), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("NOBUZERO", color = tokens.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF171C27), RoundedCornerShape(10.dp))
-                .border(1.dp, Color(0xFF26324A), RoundedCornerShape(10.dp))
+                .background(tokens.surface, RoundedCornerShape(10.dp))
+                .border(1.dp, tokens.border, RoundedCornerShape(10.dp))
                 .clickable { vm.dispatch(StreamIntent.Navigate(AppDestination.PROFILE)) }
                 .focusable()
                 .padding(horizontal = 10.dp, vertical = 7.dp)
@@ -75,7 +77,7 @@ fun TvSidebarZone(
                 contentDescription = session.displayName,
                 modifier = Modifier.size(24.dp).clip(CircleShape)
             )
-            Text(session.displayName, color = Color(0xFF9EACD0), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(session.displayName, color = tokens.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(4.dp))
         items.forEach { entry ->
@@ -90,10 +92,10 @@ fun TvSidebarZone(
                         focused = it.isFocused
                         if (it.isFocused) vm.dispatch(StreamIntent.OnZoneItemFocused(ZoneIds.NAV_TV_SIDEBAR, entry.label))
                     }
-                    .background(if (focused || active) Color(0xFF33456F) else Color.Transparent, RoundedCornerShape(10.dp))
+                    .background(if (focused || active) tokens.surfaceFocus else Color.Transparent, RoundedCornerShape(10.dp))
                     .border(
                         width = if (focused) 1.5.dp else 0.dp,
-                        color = if (focused) Color(0xFFB8C7FF) else Color.Transparent,
+                        color = if (focused) tokens.borderFocus else Color.Transparent,
                         shape = RoundedCornerShape(10.dp)
                     )
                     .clickable { vm.dispatch(StreamIntent.Navigate(entry.dest)) }
@@ -107,7 +109,7 @@ fun TvSidebarZone(
                 )
                 Text(
                     entry.label,
-                    color = if (focused || active) Color.White else Color.LightGray,
+                    color = if (focused || active) tokens.textPrimary else tokens.textSecondary,
                     fontSize = 16.sp,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
                 )

@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nobuzero.stream.features.mobile.detail.MobileDetailZone
 import com.nobuzero.stream.features.mobile.home.MobileHomeZone
@@ -20,6 +19,7 @@ import com.nobuzero.stream.features.tv.detail.TvDetailZone
 import com.nobuzero.stream.features.tv.player.TvPlayerZone
 import com.nobuzero.stream.features.tv.shell.TvShellZone
 import com.nobuzero.stream.player.PlayerController
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 @Composable
 fun StreamingScreen(
@@ -49,7 +49,7 @@ fun StreamingScreen(
         viewModel.dispatchBack()
     }
 
-    Box(modifier.fillMaxSize().background(Color(0xFF090B10))) {
+    Box(modifier.fillMaxSize().background(NobuzeroTheme.tokens.background)) {
         if (isTv) TvShellZone(viewModel, Modifier.fillMaxSize())
         else MobileHomeZone(viewModel, Modifier.fillMaxSize())
 

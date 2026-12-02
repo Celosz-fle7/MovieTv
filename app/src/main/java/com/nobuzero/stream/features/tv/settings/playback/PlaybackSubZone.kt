@@ -20,6 +20,7 @@ import com.nobuzero.stream.domain.AppSettings
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
 import com.nobuzero.stream.presentation.controllers.SettingsSelectorPopup
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 @Composable
 fun PlaybackSubZone(s: AppSettings, vm: StreamViewModel) {
@@ -62,6 +63,7 @@ fun PlaybackSubZone(s: AppSettings, vm: StreamViewModel) {
 @Composable
 fun SettingsRowItem(title: String, value: String, zoneId: ZoneId, key: String, vm: StreamViewModel, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val tokens = NobuzeroTheme.tokens
     Row(
         Modifier
             .fillMaxWidth()
@@ -69,13 +71,13 @@ fun SettingsRowItem(title: String, value: String, zoneId: ZoneId, key: String, v
                 focused = it.isFocused
                 if (it.isFocused) vm.dispatch(StreamIntent.OnZoneItemFocused(zoneId, key))
             }
-            .background(if (focused) Color(0xFF33456F) else Color(0xFF171C27), RoundedCornerShape(10.dp))
+            .background(if (focused) tokens.surfaceFocus else tokens.surface, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .focusable()
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, color = Color(0xFFB8C7FF), fontSize = 14.sp)
+        Text(title, color = tokens.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = tokens.primary, fontSize = 14.sp)
     }
 }

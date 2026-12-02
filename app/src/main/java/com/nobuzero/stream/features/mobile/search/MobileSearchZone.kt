@@ -9,7 +9,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nobuzero.stream.core.zone.ZoneIds
@@ -19,10 +18,12 @@ import com.nobuzero.stream.features.common.ZoneReloadFallback
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
 import com.nobuzero.stream.presentation.ZoneUiState
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 @Composable
 fun MobileSearchZone(vm: StreamViewModel) {
     val searchSlice by vm.catalogController.search.collectAsStateWithLifecycle()
+    val tokens = NobuzeroTheme.tokens
     Column {
         OutlinedTextField(
             value = searchSlice.query,
@@ -33,11 +34,11 @@ fun MobileSearchZone(vm: StreamViewModel) {
         )
         Spacer(Modifier.height(12.dp))
         when (val z = searchSlice.state) {
-            ZoneUiState.Loading -> FixedZoneRailSkeleton(cardWidth = 150.dp, cardHeight = 160.dp, count = 2)
+            ZoneUiState.Loading -> FixedZoneRailSkeleton(cardWidth = 150.dp, cardHeight = 220.dp, count = 2)
             is ZoneUiState.Error -> ZoneReloadFallback(z.message) { vm.dispatch(StreamIntent.RetryZone(ZoneIds.TAB_SEARCH)) }
             ZoneUiState.Empty -> Text(
                 if (searchSlice.query.isBlank()) "Search for movies and series" else "No results found",
-                color = Color.LightGray
+                color = tokens.textSecondary
             )
             is ZoneUiState.Content -> BoundedMediaGrid(searchSlice.results, ZoneIds.TAB_SEARCH, vm, columns = 2)
         }

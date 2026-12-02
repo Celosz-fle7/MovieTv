@@ -30,6 +30,7 @@ import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
 import com.nobuzero.stream.presentation.ZoneUiState
 import com.nobuzero.stream.presentation.controllers.RailZoneSlice
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
 import kotlinx.coroutines.flow.StateFlow
 import com.nobuzero.stream.domain.Media
 
@@ -40,8 +41,9 @@ fun TvShellZone(
 ) {
     val shell by vm.shell.collectAsStateWithLifecycle()
     val profileSlice by vm.profileController.slice.collectAsStateWithLifecycle()
+    val tokens = NobuzeroTheme.tokens
 
-    Row(modifier.fillMaxSize().background(Color(0xFF080A0F))) {
+    Row(modifier.fillMaxSize().background(tokens.background)) {
         TvSidebarZone(
             selectedDestination = shell.destination,
             session = profileSlice.session,

@@ -13,13 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nobuzero.stream.core.zone.ZoneId
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 @Composable
 fun PlayerTrackPopupSubZone(
@@ -33,12 +33,13 @@ fun PlayerTrackPopupSubZone(
     modifier: Modifier = Modifier
 ) {
     val firstOptionRequester = remember { FocusRequester() }
+    val tokens = NobuzeroTheme.tokens
     LaunchedEffect(zoneId) { runCatching { firstOptionRequester.requestFocus() } }
 
     Column(
         modifier = modifier
             .widthIn(min = 240.dp, max = 320.dp)
-            .background(Color(0xF0171C27), RoundedCornerShape(14.dp))
+            .background(tokens.surfaceElevated, RoundedCornerShape(14.dp))
             .padding(16.dp)
             .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -48,8 +49,8 @@ fun PlayerTrackPopupSubZone(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(title, color = Color(0xFFB8C7FF), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("✕", color = Color.LightGray, modifier = Modifier.clickable(onClick = onClose).focusable().padding(6.dp))
+            Text(title, color = tokens.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("✕", color = tokens.textSecondary, modifier = Modifier.clickable(onClick = onClose).focusable().padding(6.dp))
         }
         options.forEachIndexed { idx, (id, label) ->
             var focused by remember { mutableStateOf(false) }
@@ -57,7 +58,7 @@ fun PlayerTrackPopupSubZone(
             val reqMod = if (idx == 0) Modifier.focusRequester(firstOptionRequester) else Modifier
             Text(
                 text = if (active) "●  $label" else label,
-                color = if (focused || active) Color.White else Color.LightGray,
+                color = if (focused || active) tokens.textPrimary else tokens.textSecondary,
                 fontSize = 14.sp,
                 modifier = reqMod
                     .fillMaxWidth()
@@ -65,7 +66,7 @@ fun PlayerTrackPopupSubZone(
                         focused = it.isFocused
                         if (it.isFocused) vm.dispatch(StreamIntent.OnZoneItemFocused(zoneId, id))
                     }
-                    .background(if (focused) Color(0xFF33456F) else Color(0xFF1B2334), RoundedCornerShape(8.dp))
+                    .background(if (focused) tokens.surfaceFocus else tokens.surface, RoundedCornerShape(8.dp))
                     .clickable { onSelect(id) }
                     .focusable()
                     .padding(horizontal = 12.dp, vertical = 9.dp)

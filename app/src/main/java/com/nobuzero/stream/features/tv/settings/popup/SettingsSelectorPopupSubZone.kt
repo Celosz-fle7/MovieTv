@@ -21,6 +21,7 @@ import com.nobuzero.stream.core.zone.ZoneIds
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
 import com.nobuzero.stream.presentation.controllers.SettingsSelectorPopup
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 /**
  * Isolated Settings Selector Popup Sub-Zone (BackManager.Layer.SETTINGS_POPUP).
@@ -33,6 +34,7 @@ fun SettingsSelectorPopupSubZone(
     modifier: Modifier = Modifier
 ) {
     val firstRequester = remember { FocusRequester() }
+    val tokens = NobuzeroTheme.tokens
     LaunchedEffect(popup.triggerKey) { runCatching { firstRequester.requestFocus() } }
 
     Box(
@@ -46,16 +48,16 @@ fun SettingsSelectorPopupSubZone(
                 .align(Alignment.CenterEnd)
                 .padding(32.dp)
                 .widthIn(min = 260.dp, max = 340.dp)
-                .background(Color(0xF5171C27), RoundedCornerShape(14.dp))
+                .background(tokens.surfaceElevated, RoundedCornerShape(14.dp))
                 .padding(18.dp)
                 .focusGroup(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(popup.title, color = Color(0xFFB8C7FF), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(popup.title, color = tokens.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "✕",
-                    color = Color.LightGray,
+                    color = tokens.textSecondary,
                     modifier = Modifier
                         .clickable { vm.dispatch(StreamIntent.CloseSettingsSelector) }
                         .focusable()
@@ -68,7 +70,7 @@ fun SettingsSelectorPopupSubZone(
                 val reqMod = if (idx == 0) Modifier.focusRequester(firstRequester) else Modifier
                 Text(
                     text = if (active) "●  $label" else label,
-                    color = if (focused || active) Color.White else Color.LightGray,
+                    color = if (focused || active) tokens.textPrimary else tokens.textSecondary,
                     fontSize = 14.sp,
                     modifier = reqMod
                         .fillMaxWidth()
@@ -76,7 +78,7 @@ fun SettingsSelectorPopupSubZone(
                             focused = it.isFocused
                             if (it.isFocused) vm.dispatch(StreamIntent.OnZoneItemFocused(ZoneIds.SETTINGS_POPUP_SELECTOR, key))
                         }
-                        .background(if (focused) Color(0xFF33456F) else Color(0xFF1B2334), RoundedCornerShape(8.dp))
+                        .background(if (focused) tokens.surfaceFocus else tokens.surface, RoundedCornerShape(8.dp))
                         .clickable {
                             popup.onSelected(key)
                             vm.dispatch(StreamIntent.CloseSettingsSelector)

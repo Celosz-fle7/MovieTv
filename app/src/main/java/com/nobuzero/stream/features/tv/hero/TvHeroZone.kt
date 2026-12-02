@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -32,18 +31,20 @@ import com.nobuzero.stream.features.common.ZoneReloadFallback
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
 import com.nobuzero.stream.presentation.ZoneUiState
+import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 @Composable
 fun TvHeroZone(vm: StreamViewModel) {
     val heroSlice by vm.homeController.hero.collectAsStateWithLifecycle()
     val myListIds by vm.catalogController.myListIds.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val tokens = NobuzeroTheme.tokens
 
     Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("HERO · FEATURED", color = Color(0xFF9EACD0), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("HERO · FEATURED", color = tokens.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         when (val heroZoneState = heroSlice.state) {
             ZoneUiState.Loading -> FixedHeroSkeleton(height = 220.dp)
-            ZoneUiState.Empty -> Text("No featured content available", color = Color.LightGray)
+            ZoneUiState.Empty -> Text("No featured content available", color = tokens.textSecondary)
             is ZoneUiState.Error -> ZoneReloadFallback(heroZoneState.message) {
                 vm.dispatch(StreamIntent.RetryZone(ZoneIds.HOME_HERO))
             }
@@ -66,7 +67,7 @@ fun TvHeroZone(vm: StreamViewModel) {
                         .fillMaxWidth()
                         .heightIn(min = 220.dp)
                         .clip(shape)
-                        .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFB8C7FF) else Color(0xFF2B3A59), shape)
+                        .border(if (focused) 2.dp else 1.dp, if (focused) tokens.borderFocus else tokens.border, shape)
                         .onFocusChanged {
                             focused = it.isFocused
                             if (it.isFocused) vm.dispatch(StreamIntent.OnZoneItemFocused(ZoneIds.HOME_HERO, media.id))
@@ -101,12 +102,12 @@ fun TvHeroZone(vm: StreamViewModel) {
                     ) {
                         Text(
                             "FEATURED · ${media.year ?: "—"} · ${media.maturityRating ?: "ALL"}",
-                            color = Color(0xFFB8C7FF),
+                            color = tokens.primary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(media.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                        Text(media.overview, color = Color.LightGray, maxLines = 3, modifier = Modifier.fillMaxWidth(0.75f))
+                        Text(media.title, color = tokens.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                        Text(media.overview, color = tokens.textSecondary, maxLines = 3, modifier = Modifier.fillMaxWidth(0.75f))
                         Spacer(Modifier.height(4.dp))
                         Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             HeroCtaChip(R.drawable.ic_player_play, "Details & Play") {
@@ -126,18 +127,19 @@ fun TvHeroZone(vm: StreamViewModel) {
 @Composable
 private fun HeroCtaChip(iconRes: Int, label: String, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val tokens = NobuzeroTheme.tokens
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .onFocusChanged { focused = it.isFocused }
-            .background(if (focused) Color(0xFF33456F) else Color(0xCC121826), RoundedCornerShape(10.dp))
-            .border(1.dp, if (focused) Color(0xFFB8C7FF) else Color(0xFF3A4A6B), RoundedCornerShape(10.dp))
+            .background(if (focused) tokens.surfaceFocus else tokens.surface.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
+            .border(1.dp, if (focused) tokens.borderFocus else tokens.border, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .focusable()
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Image(painter = painterResource(iconRes), contentDescription = label, modifier = Modifier.size(16.dp))
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = tokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }

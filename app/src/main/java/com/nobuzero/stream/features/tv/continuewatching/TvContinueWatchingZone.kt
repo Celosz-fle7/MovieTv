@@ -37,7 +37,6 @@ fun TvContinueWatchingZone(vm: StreamViewModel) {
                         zoneId = ZoneIds.HOME_RAIL_CONTINUE_WATCHING,
                         vm = vm,
                         cardWidth = 190.dp,
-                        posterHeight = 115.dp,
                         progressRatio = ratio
                     ) { vm.dispatch(StreamIntent.SelectMedia(progress.media, ZoneIds.HOME_RAIL_CONTINUE_WATCHING)) }
                 }
