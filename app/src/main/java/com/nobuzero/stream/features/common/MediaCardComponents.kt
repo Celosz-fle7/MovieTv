@@ -1,5 +1,7 @@
 package com.nobuzero.stream.features.common
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -26,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
@@ -37,8 +41,9 @@ import com.nobuzero.stream.presentation.StreamViewModel
 import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 /**
- * Bounded-decode poster card using the shared design tokens: real aspect-ratio
- * poster art, tonal focus surface, and optional metadata/badge toggles.
+ * Bounded-decode poster card using shared design tokens:
+ * real aspect-ratio poster art, GPU-only graphicsLayer focus scale (safe for 1 GB RAM STBs),
+ * tonal focus ring, rating/maturity badges, and optional Continue Watching progress bar.
  */
 @Composable
 fun BoundedPosterTile(
@@ -51,6 +56,11 @@ fun BoundedPosterTile(
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (focused) 1.05f else 1.0f,
+        animationSpec = tween(durationMillis = 140),
+        label = "posterFocusScale"
+    )
     val tokens = NobuzeroTheme.tokens
     val context = LocalContext.current
     val request = remember(media.posterUrl) {
@@ -67,6 +77,11 @@ fun BoundedPosterTile(
 
     Column(
         baseModifier
+            .zIndex(if (focused) 2f else 0f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) vm.dispatch(StreamIntent.OnZoneItemFocused(zoneId, media.id))
@@ -74,8 +89,8 @@ fun BoundedPosterTile(
             .clip(tokens.cardShape)
             .background(if (focused) tokens.surfaceFocus else tokens.surface)
             .border(
-                width = if (focused) 1.5.dp else 0.dp,
-                color = if (focused) tokens.borderFocus else Color.Transparent,
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) tokens.borderFocus else tokens.border.copy(alpha = 0.45f),
                 shape = tokens.cardShape
             )
             .clickable(onClick = onClick)
@@ -108,7 +123,7 @@ fun BoundedPosterTile(
                 painter = painterResource(R.drawable.bg_card_bottom_scrim),
                 contentDescription = null,
                 contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxWidth().height(52.dp).align(Alignment.BottomCenter)
+                modifier = Modifier.fillMaxWidth().height(56.dp).align(Alignment.BottomCenter)
             )
             if (tokens.showMaturityBadge) {
                 media.maturityRating?.let { badge ->
@@ -125,6 +140,19 @@ fun BoundedPosterTile(
                             .padding(horizontal = 5.dp, vertical = 2.dp)
                     )
                 }
+            }
+            media.rating?.let { score ->
+                Text(
+                    "%.1f".format(score),
+                    color = tokens.primary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp)
+                        .background(Color(0xCC090B10), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                )
             }
         }
         if (progressRatio != null && progressRatio > 0f) {
@@ -260,4 +288,20 @@ fun ZoneReloadFallback(message: String, onReload: () -> Unit) {
             Text("Reload", color = tokens.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
     }
+}
+
+fun formatDurationBadge(seconds: Long?): String? {
+    if (seconds == null || seconds <= 0L) return null
+    val totalMinutes = seconds / 60L
+    val hours = totalMinutes / 60L
+    val mins = totalMinutes % 60L
+    return if (hours > 0L) "${hours}h ${mins}m" else "${mins}m"
+}
+
+fun formatClockMs(ms: Long): String {
+    val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, seconds) else "%d:%02d".format(minutes, seconds)
 }

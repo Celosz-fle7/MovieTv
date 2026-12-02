@@ -6,6 +6,7 @@ import com.nobuzero.stream.core.zone.ZoneIds
 import com.nobuzero.stream.core.zone.ZoneLoadState
 import com.nobuzero.stream.core.zone.ZoneManager
 import com.nobuzero.stream.core.zone.ZoneSupervisor
+import com.nobuzero.stream.domain.MaturityFilter
 import com.nobuzero.stream.domain.Media
 import com.nobuzero.stream.domain.StreamingRepository
 import com.nobuzero.stream.domain.UserLibraryRepository
@@ -20,7 +21,8 @@ import kotlinx.coroutines.launch
 
 data class HeroZoneSlice(
     val state: ZoneUiState = ZoneUiState.Loading,
-    val featured: Media? = null
+    val featured: Media? = null,
+    val carousel: List<Media> = emptyList()
 )
 
 data class RailZoneSlice<T>(
@@ -51,16 +53,27 @@ class HomeZoneController(
     private val _recommended = MutableStateFlow(RailZoneSlice<Media>())
     val recommended: StateFlow<RailZoneSlice<Media>> = _recommended.asStateFlow()
 
+    @Volatile private var kidsModeActive: Boolean = false
+    @Volatile private var maxMaturityRating: String = "18+"
+
     init {
         libraryRepository?.let { lib ->
             scope.launch {
-                lib.observeContinueWatching().collect { list ->
+                lib.observeContinueWatching().collect { rawList ->
+                    val list = if (kidsModeActive) {
+                        rawList.filter { MaturityFilter.isAllowed(it.media.maturityRating, maxMaturityRating) }
+                    } else rawList
                     val z = if (list.isEmpty()) ZoneUiState.Empty else ZoneUiState.Content(list.size)
                     zoneManager.setLoadState(ZoneIds.HOME_RAIL_CONTINUE_WATCHING, if (list.isEmpty()) ZoneLoadState.Empty else ZoneLoadState.Content(list.size))
                     _continueWatching.value = RailZoneSlice(z, list)
                 }
             }
         }
+    }
+
+    fun updateProfileMaturity(isKids: Boolean, maxRating: String) {
+        kidsModeActive = isKids
+        maxMaturityRating = maxRating
     }
 
     fun loadAllStaggered() {
@@ -83,10 +96,12 @@ class HomeZoneController(
             staggerDelayMs = delayMs,
             onLoading = { _hero.update { it.copy(state = ZoneUiState.Loading) } },
             onSuccess = {
-                val item = repository.getHero()
-                val z = if (item == null) ZoneUiState.Empty else ZoneUiState.Content(1)
-                zoneManager.setLoadState(ZoneIds.HOME_HERO, if (item == null) ZoneLoadState.Empty else ZoneLoadState.Content(1))
-                _hero.value = HeroZoneSlice(z, item)
+                val rawCarousel = repository.getHeroCarousel().ifEmpty { listOfNotNull(repository.getHero()) }
+                val carousel = MaturityFilter.filterMedia(rawCarousel, kidsModeActive, maxMaturityRating)
+                val featured = carousel.firstOrNull()
+                val z = if (featured == null) ZoneUiState.Empty else ZoneUiState.Content(carousel.size)
+                zoneManager.setLoadState(ZoneIds.HOME_HERO, if (featured == null) ZoneLoadState.Empty else ZoneLoadState.Content(carousel.size))
+                _hero.value = HeroZoneSlice(z, featured, carousel)
             },
             onError = { msg -> _hero.update { it.copy(state = ZoneUiState.Error(msg)) } }
         )
@@ -98,7 +113,7 @@ class HomeZoneController(
             staggerDelayMs = delayMs,
             onLoading = { _trending.update { it.copy(state = ZoneUiState.Loading) } },
             onSuccess = {
-                val list = repository.getTrending()
+                val list = MaturityFilter.filterMedia(repository.getTrending(), kidsModeActive, maxMaturityRating)
                 val z = if (list.isEmpty()) ZoneUiState.Empty else ZoneUiState.Content(list.size)
                 zoneManager.setLoadState(ZoneIds.HOME_RAIL_TRENDING, if (list.isEmpty()) ZoneLoadState.Empty else ZoneLoadState.Content(list.size))
                 _trending.value = RailZoneSlice(z, list)
@@ -113,7 +128,7 @@ class HomeZoneController(
             staggerDelayMs = delayMs,
             onLoading = { _recommended.update { it.copy(state = ZoneUiState.Loading) } },
             onSuccess = {
-                val list = repository.getPopular()
+                val list = MaturityFilter.filterMedia(repository.getPopular(), kidsModeActive, maxMaturityRating)
                 val z = if (list.isEmpty()) ZoneUiState.Empty else ZoneUiState.Content(list.size)
                 zoneManager.setLoadState(ZoneIds.HOME_RAIL_POPULAR, if (list.isEmpty()) ZoneLoadState.Empty else ZoneLoadState.Content(list.size))
                 _recommended.value = RailZoneSlice(z, list)

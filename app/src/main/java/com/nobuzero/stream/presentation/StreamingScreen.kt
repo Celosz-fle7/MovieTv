@@ -33,8 +33,13 @@ fun StreamingScreen(
     val playerSlice by viewModel.playerControllerZone.slice.collectAsStateWithLifecycle()
     val playerState by playerController.runtimeState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(playerSlice.streamSource) {
-        playerSlice.streamSource?.let { playerController.play(it) }
+    LaunchedEffect(playerSlice.streamSource, playerSlice.resumePositionMs) {
+        playerSlice.streamSource?.let {
+            playerController.play(it)
+            if (playerSlice.resumePositionMs > 0L) {
+                playerController.player.seekTo(playerSlice.resumePositionMs)
+            }
+        }
     }
 
     LaunchedEffect(playerSlice.visible) {

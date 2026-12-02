@@ -52,11 +52,28 @@ class StreamViewModel(
 
     val homeController = HomeZoneController(viewModelScope, repository, libraryRepository, zoneManager, supervisor)
     val catalogController = CatalogZoneController(viewModelScope, repository, libraryRepository, zoneManager, supervisor)
-    val detailController = DetailZoneController(repository, zoneManager, focusManager, supervisor)
+    val detailController = DetailZoneController(
+        repository = repository,
+        zoneManager = zoneManager,
+        focusManager = focusManager,
+        supervisor = supervisor,
+        watchProgressLookup = { mediaId ->
+            homeController.continueWatching.value.items.firstOrNull { it.media.id == mediaId }
+        }
+    )
     val playerControllerZone = PlayerZoneController(viewModelScope, repository, libraryRepository, zoneManager, focusManager)
-    val profileController = ProfileZoneController(viewModelScope, profileRepository, memoryCache) {
-        homeController.loadAllStaggered()
-    }
+    val profileController = ProfileZoneController(
+        scope = viewModelScope,
+        profileRepository = profileRepository,
+        memoryCache = memoryCache,
+        onProfileChanged = { profile ->
+            val isKids = profile?.isKids ?: false
+            val maxRating = profile?.maxMaturityRating ?: "18+"
+            homeController.updateProfileMaturity(isKids, maxRating)
+            catalogController.updateProfileMaturity(isKids, maxRating)
+        },
+        onReloadHome = { homeController.loadAllStaggered() }
+    )
     val settingsController = SettingsZoneController(
         viewModelScope, preferencesRepository, decoderCapabilityManager, memoryCache, zoneManager, focusManager
     ) {
@@ -97,8 +114,11 @@ class StreamViewModel(
             } else false
         }
         backManager.register(BackManager.Layer.PLAYER) {
-            if (playerControllerZone.slice.value.visible) {
-                dispatch(StreamIntent.ClosePlayer); true
+            val p = playerControllerZone.slice.value
+            if (p.visible) {
+                if (p.screenLocked) dispatch(StreamIntent.TogglePlayerScreenLock)
+                else dispatch(StreamIntent.ClosePlayer)
+                true
             } else false
         }
         backManager.register(BackManager.Layer.DETAIL) {
@@ -128,20 +148,27 @@ class StreamViewModel(
             is StreamIntent.RetryZone -> retryZone(intent.zoneId)
             is StreamIntent.Navigate -> navigateTo(intent.destination)
             is StreamIntent.SearchChanged -> catalogController.onSearchQueryChanged(intent.query)
+            is StreamIntent.SelectSearchGenre -> catalogController.onGenreChipSelected(intent.genre)
+            StreamIntent.ClearRecentSearches -> catalogController.clearRecentSearches()
             is StreamIntent.SelectMedia -> detailController.open(intent.media, intent.sourceZone)
+            is StreamIntent.SelectDetailSeason -> detailController.selectSeason(intent.seasonIndex)
             StreamIntent.CloseDetail, StreamIntent.ClearSelection -> detailController.close()
             StreamIntent.ToggleMyList -> detailController.slice.value.selected?.let(catalogController::toggleMyList)
             is StreamIntent.ToggleMediaMyList -> catalogController.toggleMyList(intent.media)
             is StreamIntent.RequestPlayback -> {
                 val media = detailController.slice.value.selected ?: return
-                playerControllerZone.requestPlayback(media, intent.episodeId)
+                playerControllerZone.requestPlayback(media, intent.episodeId, intent.startPositionMs)
             }
             StreamIntent.ClosePlayer -> playerControllerZone.closePlayer()
             StreamIntent.TogglePlayerControls -> playerControllerZone.toggleControls()
+            StreamIntent.TogglePlayerScreenLock -> playerControllerZone.toggleScreenLock()
+            StreamIntent.MarkIntroSkipped -> playerControllerZone.markIntroSkipped()
+            StreamIntent.DismissPlayerUpNext -> playerControllerZone.dismissUpNext()
             is StreamIntent.OpenPlayerPopup -> playerControllerZone.openPopup(intent.popup, intent.triggerKey)
             StreamIntent.ClosePlayerPopup -> playerControllerZone.closePopup()
             is StreamIntent.SwitchProfile -> profileController.switchProfile(intent.profileId)
             is StreamIntent.ToggleProfileKids -> profileController.toggleKidsMode(intent.profileId)
+            is StreamIntent.SetProfilePin -> profileController.setPin(intent.profileId, intent.pin)
             StreamIntent.SignOutProfile -> profileController.signOutToGuest()
             is StreamIntent.UpdateSettings -> settingsController.updateSettings(intent.transform)
             is StreamIntent.OpenSettingsSelector -> settingsController.openSelectorPopup(intent.popup)

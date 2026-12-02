@@ -11,7 +11,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Local frontend fixture used until the contracted cloning provider API is connected.
- * Implements independent per-zone repository calls and reactive library/continue-watching flows.
+ * Implements independent per-zone repository calls, local WatchProgress persistence,
+ * and reactive library/continue-watching flows.
  */
 class LocalFrontendRepository(context: Context) : StreamingRepository, UserLibraryRepository {
     private val prefs = context.applicationContext.getSharedPreferences("nobuzero_frontend", Context.MODE_PRIVATE)
@@ -27,13 +28,46 @@ class LocalFrontendRepository(context: Context) : StreamingRepository, UserLibra
         Media("nz-008", "Beyond the Gate", null, null, "An ancient gateway opens once every hundred years.", 8.6, 2025, "series", 3300L, "13+")
     )
 
+    private val genreTagsById: Map<String, List<String>> = mapOf(
+        "nz-001" to listOf("Movie", "Sci-Fi", "Adventure", "Drama"),
+        "nz-002" to listOf("Movie", "Thriller", "Crime", "Drama"),
+        "nz-003" to listOf("Series", "Documentary", "Kids", "Nature"),
+        "nz-004" to listOf("Series", "Thriller", "Sci-Fi", "Tech"),
+        "nz-005" to listOf("Movie", "Sci-Fi", "Thriller"),
+        "nz-006" to listOf("Series", "Drama", "Sci-Fi"),
+        "nz-007" to listOf("Movie", "Drama", "Kids", "Family"),
+        "nz-008" to listOf("Series", "Sci-Fi", "Adventure", "Fantasy")
+    )
+
     private val savedMediaById = MutableStateFlow<Map<String, Media>>(
         loadInitialSavedIds().mapNotNull { id -> catalog.firstOrNull { it.id == id }?.let { id to it } }.toMap()
     )
-    private val continueWatchingFlow = MutableStateFlow<List<WatchProgress>>(emptyList())
+    private val continueWatchingFlow = MutableStateFlow<List<WatchProgress>>(loadPersistedProgress())
 
     private fun loadInitialSavedIds(): Set<String> =
         prefs.getStringSet("my_list", emptySet())?.toSet() ?: emptySet()
+
+    private fun loadPersistedProgress(): List<WatchProgress> {
+        val raw = prefs.getString("watch_progress_v1", "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return raw.lineSequence().mapNotNull { line ->
+            val parts = line.split('|')
+            if (parts.size < 5) return@mapNotNull null
+            val media = catalog.firstOrNull { it.id == parts[0] } ?: return@mapNotNull null
+            val episodeId = parts[1].takeIf { it.isNotBlank() }
+            val pos = parts[2].toLongOrNull() ?: return@mapNotNull null
+            val dur = parts[3].toLongOrNull() ?: return@mapNotNull null
+            val updated = parts[4].toLongOrNull() ?: 0L
+            WatchProgress(media, episodeId, pos, dur, updated)
+        }.sortedByDescending { it.updatedAtEpochMs }.take(20).toList()
+    }
+
+    private fun persistProgress(items: List<WatchProgress>) {
+        val encoded = items.take(20).joinToString("\n") { p ->
+            "${p.media.id}|${p.episodeId.orEmpty()}|${p.positionMs}|${p.durationMs}|${p.updatedAtEpochMs}"
+        }
+        prefs.edit().putString("watch_progress_v1", encoded).apply()
+    }
 
     override suspend fun getHome(): HomeContent = withContext(Dispatchers.IO) {
         HomeContent(catalog.firstOrNull(), catalog.drop(1), catalog.filter { (it.rating ?: 0.0) >= 8.0 })
@@ -41,6 +75,10 @@ class LocalFrontendRepository(context: Context) : StreamingRepository, UserLibra
 
     override suspend fun getHero(): Media? = withContext(Dispatchers.IO) {
         catalog.firstOrNull()
+    }
+
+    override suspend fun getHeroCarousel(): List<Media> = withContext(Dispatchers.IO) {
+        listOf(catalog[0], catalog[7], catalog[2], catalog[3]).filter { it.id.isNotBlank() }
     }
 
     override suspend fun getTrending(): List<Media> = withContext(Dispatchers.IO) {
@@ -62,8 +100,12 @@ class LocalFrontendRepository(context: Context) : StreamingRepository, UserLibra
 
     override suspend fun search(query: String, cursor: String?): PagedResult<Media> = withContext(Dispatchers.Default) {
         val q = query.trim()
-        val matches = catalog.filter {
-            it.title.contains(q, ignoreCase = true) || it.overview.contains(q, ignoreCase = true)
+        val matches = catalog.filter { media ->
+            val tags = genreTagsById[media.id].orEmpty()
+            media.title.contains(q, ignoreCase = true) ||
+                media.overview.contains(q, ignoreCase = true) ||
+                media.type.equals(q, ignoreCase = true) ||
+                tags.any { it.contains(q, ignoreCase = true) }
         }
         PagedResult(items = matches, nextCursor = null, hasMore = false)
     }
@@ -76,17 +118,26 @@ class LocalFrontendRepository(context: Context) : StreamingRepository, UserLibra
                     seasonNumber = 1,
                     title = "Season 1",
                     episodes = listOf(
-                        Episode("${media.id}-s1e1", 1, 1, "Episode 1", media.overview, 2880L),
-                        Episode("${media.id}-s1e2", 1, 2, "Episode 2", media.overview, 3000L)
+                        Episode("${media.id}-s1e1", 1, 1, "Pilot Signal", media.overview, 2880L),
+                        Episode("${media.id}-s1e2", 1, 2, "Quiet Threshold", "New evidence shifts the course of the investigation.", 3000L),
+                        Episode("${media.id}-s1e3", 1, 3, "Zero Meridian", "Tensions rise as the team reaches the boundary.", 3120L)
+                    )
+                ),
+                Season(
+                    seasonNumber = 2,
+                    title = "Season 2",
+                    episodes = listOf(
+                        Episode("${media.id}-s2e1", 2, 1, "Return Vector", "Months later, an unexpected transmission reopens the mission.", 3060L),
+                        Episode("${media.id}-s2e2", 2, 2, "Echo Chamber", "Alliances are tested when the truth surfaces.", 2940L)
                     )
                 )
             )
         } else emptyList()
         MediaDetail(
             media = media,
-            genres = listOf(if (media.type == "series") "Series" else "Movie", "Drama", "Featured"),
+            genres = genreTagsById[media.id] ?: listOf(if (media.type == "series") "Series" else "Movie", "Drama"),
             seasons = seasons,
-            related = catalog.filter { it.id != id }.take(4)
+            related = catalog.filter { it.id != id }.take(5)
         )
     }
 
@@ -112,6 +163,8 @@ class LocalFrontendRepository(context: Context) : StreamingRepository, UserLibra
 
     override suspend fun saveWatchProgress(progress: WatchProgress) = withContext(Dispatchers.IO) {
         val current = continueWatchingFlow.value.filterNot { it.media.id == progress.media.id }
-        continueWatchingFlow.value = listOf(progress) + current.take(19)
+        val updated = listOf(progress) + current.take(19)
+        continueWatchingFlow.value = updated
+        persistProgress(updated)
     }
 }

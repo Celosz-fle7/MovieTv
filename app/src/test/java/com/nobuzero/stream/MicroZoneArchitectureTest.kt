@@ -7,6 +7,8 @@ import com.nobuzero.stream.core.zone.ZoneLifecycle
 import com.nobuzero.stream.core.zone.ZoneLoadState
 import com.nobuzero.stream.core.zone.ZoneManager
 import com.nobuzero.stream.core.zone.ZoneSupervisor
+import com.nobuzero.stream.domain.MaturityFilter
+import com.nobuzero.stream.domain.Media
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -112,5 +114,37 @@ class MicroZoneArchitectureTest {
         assertTrue(zoneManager.snapshot(ZoneIds.HOME_HERO)?.loadState is ZoneLoadState.Error)
         assertTrue(trendingLoaded)
         assertEquals(ZoneLoadState.Content(8), zoneManager.snapshot(ZoneIds.HOME_RAIL_TRENDING)?.loadState)
+    }
+
+    @Test
+    fun kidsModeMaturityFilterBlocksMatureTitles() {
+        val sample = listOf(
+            Media("1", "Wild Earth", null, null, "", 9.0, 2025, "series", 3000L, "G"),
+            Media("2", "The Long Road", null, null, "", 7.6, 2022, "movie", 6000L, "PG"),
+            Media("3", "City of Shadows", null, null, "", 7.9, 2024, "movie", 6000L, "16+")
+        )
+        val kidsOnly = MaturityFilter.filterMedia(sample, isKidsMode = true, maxAllowedRating = "G")
+        assertEquals(listOf("1"), kidsOnly.map { it.id })
+
+        val standard = MaturityFilter.filterMedia(sample, isKidsMode = false, maxAllowedRating = "18+")
+        assertEquals(3, standard.size)
+    }
+
+    @Test
+    fun allPolishedMicroZonesAreRegisteredInStaticRegistry() {
+        val zoneManager = ZoneManager().apply { registerAll(ZoneIds.ALL_STATIC_ZONES) }
+        val expected = listOf(
+            ZoneIds.DETAIL_SEASONS,
+            ZoneIds.DETAIL_RELATED,
+            ZoneIds.PLAYER_SKIP_MARKER,
+            ZoneIds.PLAYER_UP_NEXT,
+            ZoneIds.PLAYER_SCREEN_LOCK,
+            ZoneIds.SEARCH_RECENT,
+            ZoneIds.SEARCH_GENRE_CHIPS,
+            ZoneIds.PROFILE_PIN_DIALOG
+        )
+        expected.forEach { id ->
+            assertTrue("Missing zone registration: ${id.value}", zoneManager.snapshot(id) != null)
+        }
     }
 }

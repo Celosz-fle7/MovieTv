@@ -4,22 +4,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nobuzero.stream.core.zone.ZoneIds
+import com.nobuzero.stream.domain.Episode
 import com.nobuzero.stream.features.tv.player.controlbar.PlayerControlBarSubZone
 import com.nobuzero.stream.features.tv.player.popup.PlayerTrackPopupSubZone
+import com.nobuzero.stream.features.tv.player.skip.PlayerSkipMarkerSubZone
 import com.nobuzero.stream.features.tv.player.surface.PlayerSurfaceSubZone
+import com.nobuzero.stream.features.tv.player.upnext.PlayerUpNextSubZone
 import com.nobuzero.stream.player.PlayerController
 import com.nobuzero.stream.player.PlayerRuntimeState
 import com.nobuzero.stream.presentation.PlayerPopupZone
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
+import kotlinx.coroutines.delay
 
 @Composable
 fun TvPlayerZone(
@@ -31,11 +34,63 @@ fun TvPlayerZone(
     val detailSlice by vm.detailController.slice.collectAsStateWithLifecycle()
     val settingsSlice by vm.settingsController.slice.collectAsStateWithLifecycle()
 
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(playerState.isPlaying) {
+        while (true) {
+            val p = playerController.player
+            positionMs = p.currentPosition.coerceAtLeast(0L)
+            durationMs = p.duration.coerceAtLeast(0L)
+            delay(500L)
+        }
+    }
+
+    val nextEpisode: Episode? = remember(detailSlice.detail, playerSlice.currentEpisodeId) {
+        val allEpisodes = detailSlice.detail?.seasons?.flatMap { it.episodes }.orEmpty()
+        val currentIdx = allEpisodes.indexOfFirst { it.id == playerSlice.currentEpisodeId }
+        if (currentIdx >= 0 && currentIdx + 1 < allEpisodes.size) allEpisodes[currentIdx + 1] else null
+    }
+
+    val mirrorBadges: Map<String, String> = remember(playerSlice.streamSource, playerState.totalMirrors, playerState.activeMirrorIndex) {
+        val health = playerSlice.streamSource?.mirrorHealth.orEmpty().associateBy { it.index }
+        (0 until playerState.totalMirrors).associate { idx ->
+            val h = health[idx]
+            val badge = when {
+                h?.latencyMs != null -> "${h.latencyMs} ms · ${h.status}"
+                h != null -> h.status
+                idx == playerState.activeMirrorIndex -> "Active"
+                else -> "Standby"
+            }
+            "m_$idx" to badge
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         PlayerSurfaceSubZone(
             playerController = playerController,
             isBuffering = playerState.isBuffering,
             onSurfaceTap = { vm.dispatch(StreamIntent.TogglePlayerControls) }
+        )
+
+        PlayerSkipMarkerSubZone(
+            marker = playerSlice.streamSource?.introMarker,
+            positionMs = positionMs,
+            alreadySkipped = playerSlice.introSkipped,
+            autoSkipEnabled = settingsSlice.settings.autoSkipIntro,
+            vm = vm,
+            onSkipTo = { target -> playerController.player.seekTo(target) },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 36.dp, bottom = 128.dp)
+        )
+
+        PlayerUpNextSubZone(
+            nextEpisode = nextEpisode,
+            remainingMs = (durationMs - positionMs).coerceAtLeast(0L),
+            dismissed = playerSlice.upNextDismissed,
+            autoplayEnabled = settingsSlice.settings.autoplayNextEpisode,
+            vm = vm,
+            onPlayNext = { ep -> vm.dispatch(StreamIntent.RequestPlayback(ep.id, 0L)) },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 36.dp, bottom = 128.dp)
         )
 
         if (playerSlice.controlsVisible) {
@@ -88,6 +143,7 @@ fun TvPlayerZone(
                 options = (0 until playerState.totalMirrors).map { idx -> "m_$idx" to "Mirror Server ${idx + 1}" },
                 selectedId = "m_${playerState.activeMirrorIndex}",
                 vm = vm,
+                badges = mirrorBadges,
                 onSelect = { vm.dispatch(StreamIntent.ClosePlayerPopup) },
                 onClose = { vm.dispatch(StreamIntent.ClosePlayerPopup) },
                 modifier = Modifier.align(Alignment.CenterEnd).padding(24.dp)

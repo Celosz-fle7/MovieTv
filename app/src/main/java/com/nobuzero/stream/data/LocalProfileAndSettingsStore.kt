@@ -29,7 +29,7 @@ class LocalProfileAndSettingsStore(context: Context) : ProfileRepository, AppPre
 
     private val _profiles = MutableStateFlow(
         listOf(
-            UserProfile("profile_default", "Main Profile", isKids = false, maxMaturityRating = "18+", avatarColorHex = 0xFF33456F),
+            UserProfile("profile_default", "Main Profile", isKids = false, maxMaturityRating = "18+", pinHash = prefs.getString("pin_profile_default", null), avatarColorHex = 0xFF33456F),
             UserProfile("profile_kids", "Kids", isKids = true, maxMaturityRating = "G", avatarColorHex = 0xFF0F766E)
         )
     )
@@ -130,6 +130,19 @@ class LocalProfileAndSettingsStore(context: Context) : ProfileRepository, AppPre
     override suspend fun signOutToGuest() = withContext(Dispatchers.IO) {
         prefs.edit().putString("active_profile_id", "profile_default").apply()
         _session.update { it.copy(isGuest = true, displayName = "Guest", activeProfileId = "profile_default") }
+    }
+
+    override suspend fun setProfilePin(profileId: String, pin: String?) = withContext(Dispatchers.IO) {
+        val cleanPin = pin?.filter(Char::isDigit)?.take(4)?.takeIf { it.length == 4 }
+        val hashed = cleanPin?.hashCode()?.toString()
+        if (hashed == null) prefs.edit().remove("pin_$profileId").apply()
+        else prefs.edit().putString("pin_$profileId", hashed).apply()
+        _profiles.update { list -> list.map { if (it.id == profileId) it.copy(pinHash = hashed) else it } }
+    }
+
+    override fun verifyProfilePin(profileId: String, pin: String): Boolean {
+        val stored = _profiles.value.firstOrNull { it.id == profileId }?.pinHash ?: return true
+        return pin.filter(Char::isDigit).take(4).hashCode().toString() == stored
     }
 
     override fun observeSettings(): Flow<AppSettings> = _settings.asStateFlow()

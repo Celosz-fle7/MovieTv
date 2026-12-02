@@ -42,6 +42,7 @@ class ProfileZoneController(
     private val scope: CoroutineScope,
     private val profileRepository: ProfileRepository?,
     private val memoryCache: NamespacedMemoryCache,
+    private val onProfileChanged: (UserProfile?) -> Unit = {},
     private val onReloadHome: () -> Unit
 ) {
     private val _slice = MutableStateFlow(ProfileZoneSlice())
@@ -49,8 +50,18 @@ class ProfileZoneController(
 
     init {
         profileRepository?.let { repo ->
-            scope.launch { repo.observeSession().collect { s -> _slice.update { it.copy(session = s) } } }
-            scope.launch { repo.observeProfiles().collect { p -> _slice.update { it.copy(profiles = p) } } }
+            scope.launch {
+                repo.observeSession().collect { s ->
+                    _slice.update { it.copy(session = s) }
+                    onProfileChanged(_slice.value.profiles.firstOrNull { it.id == s.activeProfileId })
+                }
+            }
+            scope.launch {
+                repo.observeProfiles().collect { p ->
+                    _slice.update { it.copy(profiles = p) }
+                    onProfileChanged(p.firstOrNull { it.id == _slice.value.session.activeProfileId })
+                }
+            }
         }
     }
 
@@ -64,6 +75,14 @@ class ProfileZoneController(
 
     fun toggleKidsMode(profileId: String) {
         scope.launch { profileRepository?.toggleKidsMode(profileId) }
+    }
+
+    fun setPin(profileId: String, pin: String?) {
+        scope.launch { profileRepository?.setProfilePin(profileId, pin) }
+    }
+
+    fun verifyPin(profileId: String, pin: String): Boolean {
+        return profileRepository?.verifyProfilePin(profileId, pin) ?: true
     }
 
     fun signOutToGuest() {

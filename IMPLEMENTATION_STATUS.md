@@ -30,3 +30,13 @@ This revision intentionally focuses on the Android TV and Android Mobile fronten
 ## Next API integration point
 
 Implement `StreamingRepository` against the signed/contracted provider API and implement `UserLibraryRepository` against the corresponding user-library contract. The Compose UI and ViewModel should remain independent of provider-specific DTOs.
+
+## UI Polish & Micro-Zone Enhancements (Latest)
+
+- **Typography & Theme**: Custom `NobuzeroTypography` scale with tabular numerals (`NobuzeroTheme.tabularTimeStyle`) and full `NobuzeroTheme.tokens` migration across TV/Mobile Detail, Search, and Profile Switcher.
+- **TV Navigation & Focus**: Collapsible `TvSidebarZone` (72dp icon rail -> 208dp on D-Pad focus) and GPU-only `graphicsLayer` 1.05x focus scale on `BoundedPosterTile` (1 GB RAM STB safe).
+- **Hero Auto-Carousel**: Edge-to-edge `TvHeroZone` cycling through featured items with animated dot indicators and metadata badges.
+- **Detail Micro-Zones**: Isolated `DetailSeasonTabsSubZone` (`ZoneIds.DETAIL_SEASONS`), `DetailRelatedSubZone` (`ZoneIds.DETAIL_RELATED`), full-bleed backdrop + scrim, Smart Resume (`Resume · MM:SS` / `Start Over`), and dedicated portrait `MobileDetailZone`.
+- **Watch Progress Persistence**: Local `SharedPreferences` persistence in `LocalFrontendRepository` wired to Continue Watching and Smart Resume seek.
+- **Player Micro-Zones & Mobile UX**: `PlayerSkipMarkerSubZone` (`ZoneIds.PLAYER_SKIP_MARKER`), `PlayerUpNextSubZone` (`ZoneIds.PLAYER_UP_NEXT`), Mirror Health latency badges in `PlayerTrackPopupSubZone` & Mobile Option Sheet, plus Mobile vertical brightness/volume gestures with HUD, Screen Lock (`ZoneIds.PLAYER_SCREEN_LOCK`), and Picture-in-Picture (PiP) support.
+- **Search & Kids Protection**: Quick Genre Filter Chips (`ZoneIds.SEARCH_GENRE_CHIPS`), Recent Searches (`ZoneIds.SEARCH_RECENT`), Android Voice Search (`RecognizerIntent`), Kids Mode `MaturityFilter` across Home/Catalog/Search, and 4-digit Profile PIN verification.

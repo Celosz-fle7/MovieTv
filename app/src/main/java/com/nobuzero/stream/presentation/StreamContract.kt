@@ -27,17 +27,24 @@ sealed interface StreamIntent {
     data class RetryZone(val zoneId: ZoneId) : StreamIntent
     data class Navigate(val destination: AppDestination) : StreamIntent
     data class SearchChanged(val query: String) : StreamIntent
+    data class SelectSearchGenre(val genre: String?) : StreamIntent
+    data object ClearRecentSearches : StreamIntent
     data class SelectMedia(val media: Media, val sourceZone: ZoneId? = null) : StreamIntent
+    data class SelectDetailSeason(val seasonIndex: Int) : StreamIntent
     data object CloseDetail : StreamIntent
     data object ToggleMyList : StreamIntent
     data class ToggleMediaMyList(val media: Media) : StreamIntent
-    data class RequestPlayback(val episodeId: String? = null) : StreamIntent
+    data class RequestPlayback(val episodeId: String? = null, val startPositionMs: Long = 0L) : StreamIntent
     data object ClosePlayer : StreamIntent
     data object TogglePlayerControls : StreamIntent
+    data object TogglePlayerScreenLock : StreamIntent
+    data object MarkIntroSkipped : StreamIntent
+    data object DismissPlayerUpNext : StreamIntent
     data class OpenPlayerPopup(val popup: PlayerPopupZone, val triggerKey: String) : StreamIntent
     data object ClosePlayerPopup : StreamIntent
     data class SwitchProfile(val profileId: String) : StreamIntent
     data class ToggleProfileKids(val profileId: String) : StreamIntent
+    data class SetProfilePin(val profileId: String, val pin: String?) : StreamIntent
     data object SignOutProfile : StreamIntent
     data class UpdateSettings(val transform: (AppSettings) -> AppSettings) : StreamIntent
     data class OpenSettingsSelector(val popup: SettingsSelectorPopup) : StreamIntent

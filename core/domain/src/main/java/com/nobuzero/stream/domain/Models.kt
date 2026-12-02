@@ -59,9 +59,29 @@ data class DrmConfig(
 )
 
 /**
+ * Provider-agnostic intro/recap skip interval.
+ * Populated automatically once the contracted API supplies intro timestamps.
+ */
+data class IntroMarker(
+    val startMs: Long,
+    val endMs: Long,
+    val label: String = "Skip Intro"
+)
+
+/**
+ * Health & latency telemetry for a stream mirror candidate.
+ */
+data class MirrorHealth(
+    val index: Int,
+    val label: String,
+    val latencyMs: Int? = null,
+    val status: String = "Ready"
+)
+
+/**
  * Provider-agnostic playback source contract.
  * Supports HLS, DASH, MP4, WebM, MKV, or ANY progressive stream,
- * along with mirror fallbacks, multi-language subtitles, DRM, and token expiry.
+ * along with mirror fallbacks, multi-language subtitles, DRM, intro markers, and token expiry.
  */
 data class StreamSource(
     val url: String,
@@ -71,7 +91,9 @@ data class StreamSource(
     val subtitles: List<SubtitleTrack> = emptyList(),
     val drmConfig: DrmConfig? = null,
     val expiresAtEpochMs: Long? = null,
-    val codecHints: List<String> = emptyList()
+    val codecHints: List<String> = emptyList(),
+    val introMarker: IntroMarker? = null,
+    val mirrorHealth: List<MirrorHealth> = emptyList()
 ) {
     fun allCandidateUrls(): List<String> = (listOf(url) + backupUrls).filter { it.isNotBlank() }.distinct()
 }
@@ -97,6 +119,28 @@ data class WatchProgress(
 )
 
 /**
+ * Deterministic maturity rating filter shared by Kids Mode across Home, Catalog, and Search zones.
+ */
+object MaturityFilter {
+    private fun rank(rating: String?): Int = when (rating?.trim()?.uppercase()) {
+        null, "", "ALL", "G", "SU", "TV-Y", "TV-G" -> 0
+        "PG", "7+", "TV-Y7", "TV-PG" -> 1
+        "PG-13", "13+", "TV-14" -> 2
+        "16+", "R" -> 3
+        else -> 4
+    }
+
+    fun isAllowed(mediaRating: String?, maxAllowedRating: String): Boolean {
+        return rank(mediaRating) <= rank(maxAllowedRating)
+    }
+
+    fun filterMedia(items: List<Media>, isKidsMode: Boolean, maxAllowedRating: String): List<Media> {
+        if (!isKidsMode) return items
+        return items.filter { isAllowed(it.maturityRating, maxAllowedRating) }
+    }
+}
+
+/**
  * Auth/session seam for future cloning provider contracts (JWT, device tokens, signed headers).
  */
 interface AuthSessionProvider {
@@ -113,6 +157,7 @@ interface AuthSessionProvider {
 interface StreamingRepository {
     suspend fun getHome(): HomeContent
     suspend fun getHero(): Media? = getHome().featured
+    suspend fun getHeroCarousel(): List<Media> = listOfNotNull(getHero())
     suspend fun getTrending(): List<Media> = getHome().trending
     suspend fun getPopular(): List<Media> = getHome().popular
     suspend fun getCatalog(category: CatalogCategory, cursor: String? = null): PagedResult<Media>

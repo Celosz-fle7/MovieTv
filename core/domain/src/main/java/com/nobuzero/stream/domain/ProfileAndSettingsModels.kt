@@ -148,6 +148,8 @@ interface ProfileRepository {
     suspend fun addProfile(name: String, isKids: Boolean)
     suspend fun toggleKidsMode(profileId: String)
     suspend fun signOutToGuest()
+    suspend fun setProfilePin(profileId: String, pin: String?) {}
+    fun verifyProfilePin(profileId: String, pin: String): Boolean = true
 }
 
 interface AppPreferencesRepository {

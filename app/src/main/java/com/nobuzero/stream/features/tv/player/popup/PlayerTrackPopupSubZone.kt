@@ -1,6 +1,7 @@
 package com.nobuzero.stream.features.tv.player.popup
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -10,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -30,7 +32,8 @@ fun PlayerTrackPopupSubZone(
     vm: StreamViewModel,
     onSelect: (String) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    badges: Map<String, String> = emptyMap()
 ) {
     val firstOptionRequester = remember { FocusRequester() }
     val tokens = NobuzeroTheme.tokens
@@ -38,8 +41,10 @@ fun PlayerTrackPopupSubZone(
 
     Column(
         modifier = modifier
-            .widthIn(min = 240.dp, max = 320.dp)
-            .background(tokens.surfaceElevated, RoundedCornerShape(14.dp))
+            .widthIn(min = 260.dp, max = 340.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(tokens.surfaceElevated)
+            .border(1.dp, tokens.border, RoundedCornerShape(14.dp))
             .padding(16.dp)
             .focusGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -56,21 +61,46 @@ fun PlayerTrackPopupSubZone(
             var focused by remember { mutableStateOf(false) }
             val active = id == selectedId
             val reqMod = if (idx == 0) Modifier.focusRequester(firstOptionRequester) else Modifier
-            Text(
-                text = if (active) "●  $label" else label,
-                color = if (focused || active) tokens.textPrimary else tokens.textSecondary,
-                fontSize = 14.sp,
+            val badge = badges[id]
+            Row(
                 modifier = reqMod
                     .fillMaxWidth()
                     .onFocusChanged {
                         focused = it.isFocused
                         if (it.isFocused) vm.dispatch(StreamIntent.OnZoneItemFocused(zoneId, id))
                     }
-                    .background(if (focused) tokens.surfaceFocus else tokens.surface, RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (focused) tokens.surfaceFocus else tokens.surface)
+                    .border(
+                        width = if (focused) 1.5.dp else 0.dp,
+                        color = if (focused) tokens.borderFocus else tokens.border,
+                        shape = RoundedCornerShape(8.dp)
+                    )
                     .clickable { onSelect(id) }
                     .focusable()
-                    .padding(horizontal = 12.dp, vertical = 9.dp)
-            )
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (active) "●  $label" else label,
+                    color = if (focused || active) tokens.textPrimary else tokens.textSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                )
+                if (!badge.isNullOrBlank()) {
+                    Text(
+                        text = badge,
+                        color = if (active) tokens.primary else tokens.textMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(tokens.surfaceElevated)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
         }
     }
 }
