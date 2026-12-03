@@ -45,17 +45,25 @@ class MovieBoxProvider(
         val data = body.optJSONObject("data") ?: JSONObject()
         val items = data.optJSONArray("operatingList") ?: JSONArray()
 
-        val allMedia = mutableListOf<Media>()
+        val bannerMedia = mutableListOf<Media>()
+        val railMedia = mutableListOf<Media>()
         for (i in 0 until items.length()) {
             val section = items.optJSONObject(i) ?: continue
+            val type = section.optString("type", "")
             val subjects = section.optJSONArray("subjects") ?: continue
             for (j in 0 until subjects.length()) {
-                subjects.optJSONObject(j)?.let { allMedia.add(mapSubjectToMedia(it)) }
+                val obj = subjects.optJSONObject(j) ?: continue
+                val media = mapSubjectToMedia(obj)
+                if (type.equals("BANNER", ignoreCase = true)) {
+                    bannerMedia.add(media)
+                } else {
+                    railMedia.add(media)
+                }
             }
         }
-        val featured = allMedia.firstOrNull()
-        val trending = allMedia.take(15)
-        val popular = allMedia.drop(15).take(15).ifEmpty { trending }
+        val featured = bannerMedia.firstOrNull() ?: railMedia.firstOrNull()
+        val trending = railMedia.take(15).ifEmpty { bannerMedia.take(15) }
+        val popular = railMedia.drop(15).take(15).ifEmpty { trending }
         HomeContent(
             featured = featured,
             trending = trending,
@@ -64,37 +72,55 @@ class MovieBoxProvider(
     }
 
     override suspend fun getCatalog(category: CatalogCategory, cursor: String?): PagedResult<Media> =
-        withContext(Dispatchers.IO) {
-            ensureSession()
-            val page = cursor?.toIntOrNull() ?: 1
-            val subjectType = when (category) {
+        getRootCatalog(
+            subjectType = when (category) {
                 CatalogCategory.SERIES -> 2
                 CatalogCategory.MOVIES -> 1
                 else -> 0
-            }
-            val payload = JSONObject().apply {
-                put("page", page)
-                put("perPage", 24)
-                put("subjectType", subjectType)
-                put("sort", "Hottest")
-            }.toString()
+            },
+            page = cursor?.toIntOrNull() ?: 1
+        )
 
-            val body = requestJson("POST", "/wefeed-mobile-bff/subject-api/list", payload)
-            val data = body.optJSONObject("data") ?: JSONObject()
-            val list = data.optJSONArray("items") ?: JSONArray()
-            val pager = data.optJSONObject("pager")
-            val hasMore = pager?.optBoolean("hasMore", false) ?: false
+    /**
+     * Root Master Catalog (`POST /wefeed-mobile-bff/subject-api/list`) supporting
+     * 1:1 matrix filters (`country`, `genre`, `year`, `sort`) per blueprint.
+     */
+    suspend fun getRootCatalog(
+        subjectType: Int = 1,
+        country: String? = null,
+        genre: String? = null,
+        year: String? = null,
+        sort: String = "Hottest",
+        page: Int = 1,
+        perPage: Int = 24
+    ): PagedResult<Media> = withContext(Dispatchers.IO) {
+        ensureSession()
+        val payload = JSONObject().apply {
+            put("page", page)
+            put("perPage", perPage)
+            put("subjectType", subjectType)
+            put("sort", sort)
+            country?.takeIf { it.isNotBlank() }?.let { put("country", it) }
+            genre?.takeIf { it.isNotBlank() }?.let { put("genre", it) }
+            year?.takeIf { it.isNotBlank() }?.let { put("year", it) }
+        }.toString()
 
-            val mapped = buildList {
-                for (i in 0 until list.length()) {
-                    list.optJSONObject(i)?.let { add(mapSubjectToMedia(it)) }
-                }
+        val body = requestJson("POST", "/wefeed-mobile-bff/subject-api/list", payload)
+        val data = body.optJSONObject("data") ?: JSONObject()
+        val list = data.optJSONArray("items") ?: JSONArray()
+        val pager = data.optJSONObject("pager")
+        val hasMore = pager?.optBoolean("hasMore", false) ?: false
+
+        val mapped = buildList {
+            for (i in 0 until list.length()) {
+                list.optJSONObject(i)?.let { add(mapSubjectToMedia(it)) }
             }
-            PagedResult(
-                items = mapped,
-                nextCursor = if (hasMore) (page + 1).toString() else null
-            )
         }
+        PagedResult(
+            items = mapped,
+            nextCursor = if (hasMore) (page + 1).toString() else null
+        )
+    }
 
     override suspend fun search(query: String, cursor: String?): PagedResult<Media> =
         withContext(Dispatchers.IO) {
@@ -145,11 +171,38 @@ class MovieBoxProvider(
             )
             val data = body.optJSONObject("data") ?: JSONObject()
             val streams = data.optJSONArray("streams") ?: JSONArray()
-            val best = streams.optJSONObject(0) ?: JSONObject()
-            val url = best.optString("url", "")
+
+            var bestObj: JSONObject? = null
+            var bestScore = -1
+            for (i in 0 until streams.length()) {
+                val item = streams.optJSONObject(i) ?: continue
+                val res = item.optString("resolutions", "")
+                val score = when {
+                    res.contains("1080") -> 3
+                    res.contains("720") -> 2
+                    res.contains("480") -> 1
+                    else -> 0
+                }
+                if (score > bestScore) {
+                    bestScore = score
+                    bestObj = item
+                }
+            }
+
+            var url = bestObj?.optString("url", "").orEmpty()
+            var quality = bestObj?.optString("resolutions", "Auto").orEmpty().ifBlank { "Auto" }
+
+            if (url.isBlank()) {
+                val resBody = requestJson("GET", "/wefeed-mobile-bff/subject-api/resource?subjectId=$mediaId")
+                val resList = resBody.optJSONObject("data")?.optJSONArray("downloads") ?: JSONArray()
+                val firstRes = resList.optJSONObject(0)
+                url = firstRes?.optString("url", "").orEmpty()
+                quality = firstRes?.optString("resolution", quality).orEmpty().ifBlank { quality }
+            }
+
             StreamSource(
                 url = url,
-                quality = best.optString("resolutions", "Auto"),
+                quality = quality,
                 format = if (url.contains(".mpd")) "DASH" else "MP4"
             )
         }
