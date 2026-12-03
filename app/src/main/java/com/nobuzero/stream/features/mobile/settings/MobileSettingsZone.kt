@@ -73,14 +73,14 @@ fun MobileSettingsZone(vm: StreamViewModel) {
                             val selected = group == activeGroup
                             Text(
                                 group.label,
-                                color = if (selected) tokens.textPrimary else tokens.textSecondary,
+                                color = if (selected) tokens.onPrimary else tokens.textSecondary,
                                 fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(20.dp))
-                                    .background(if (selected) tokens.surfaceFocus else tokens.surface)
+                                    .background(if (selected) tokens.primary else tokens.surfaceElevated)
                                     .clickable { activeGroup = group }
-                                    .padding(horizontal = 13.dp, vertical = 7.dp)
+                                    .padding(horizontal = 14.dp, vertical = 7.dp)
                             )
                         }
                     }

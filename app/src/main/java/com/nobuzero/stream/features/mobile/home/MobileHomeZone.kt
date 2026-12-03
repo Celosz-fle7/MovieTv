@@ -87,27 +87,45 @@ fun MobileHomeZone(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = tokens.horizontalPadding)) {
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+                Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("NOBUZERO", color = tokens.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("STREAM", color = tokens.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                }
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(tokens.surface)
-                        .border(1.dp, tokens.border, RoundedCornerShape(10.dp))
-                        .clickable { vm.dispatch(StreamIntent.Navigate(AppDestination.SETTINGS)) }
-                        .padding(10.dp)
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_nav_settings),
-                        contentDescription = "Settings",
-                        modifier = Modifier.size(20.dp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "NOBUZERO",
+                        color = tokens.textPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.2.sp
                     )
+                    Text(
+                        "STREAM",
+                        color = tokens.primary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        modifier = Modifier
+                            .background(tokens.primary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                            .border(0.75.dp, tokens.primary.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(tokens.surfaceElevated)
+                            .border(0.75.dp, tokens.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            .clickable { vm.dispatch(StreamIntent.Navigate(AppDestination.SETTINGS)) }
+                            .padding(9.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_nav_settings),
+                            contentDescription = "Settings",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
@@ -145,16 +163,22 @@ private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: A
                     "Movies" to AppDestination.MOVIES,
                     "Series" to AppDestination.SERIES
                 ).forEach { (label, dest) ->
+                    val isHome = dest == AppDestination.HOME
                     Text(
                         label,
-                        color = tokens.textPrimary,
-                        fontSize = 13.sp,
+                        color = if (isHome) tokens.onPrimary else tokens.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (isHome) FontWeight.Bold else FontWeight.Medium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(tokens.surface)
-                            .border(1.dp, tokens.border, RoundedCornerShape(20.dp))
+                            .background(if (isHome) tokens.primary else tokens.surfaceElevated)
+                            .border(
+                                0.75.dp,
+                                if (isHome) tokens.primary else tokens.border.copy(alpha = 0.45f),
+                                RoundedCornerShape(20.dp)
+                            )
                             .clickable { vm.dispatch(StreamIntent.Navigate(dest)) }
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                            .padding(horizontal = 16.dp, vertical = 7.dp)
                     )
                 }
             }
@@ -191,13 +215,13 @@ private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: A
 private fun HeroBanner(media: Media, theme: ThemeConfig, vm: StreamViewModel) {
     val tokens = NobuzeroTheme.tokens
     val compact = theme.heroStyle == HeroStyle.COMPACT
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = if (compact) 150.dp else 200.dp)
+            .heightIn(min = if (compact) 156.dp else 210.dp)
             .clip(shape)
-            .border(1.dp, tokens.border, shape)
+            .border(0.75.dp, tokens.border.copy(alpha = 0.45f), shape)
             .clickable { vm.dispatch(StreamIntent.SelectMedia(media, ZoneIds.HOME_HERO)) }
     ) {
         Image(
@@ -281,39 +305,62 @@ private fun MobileBottomBar(
     onSelect: (Int, String) -> Unit
 ) {
     val tokens = NobuzeroTheme.tokens
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
-            .background(tokens.surface)
-            .border(1.dp, tokens.border)
-            .focusGroup()
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
+            .background(tokens.surface.copy(alpha = 0.96f))
+            .navigationBarsPadding()
     ) {
-        labels.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val shape = RoundedCornerShape(if (style == NavBarStyle.PILL) 16.dp else 8.dp)
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .background(if (style == NavBarStyle.PILL && selected) tokens.surfaceFocus else Color.Transparent, shape)
-                    .clip(shape)
-                    .clickable { onSelect(index, label) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Image(painter = painterResource(icons[index]), contentDescription = label, modifier = Modifier.size(22.dp))
-                if (labelsVisible && style != NavBarStyle.MINIMAL) {
-                    Text(
-                        label,
-                        color = if (selected) tokens.textPrimary else tokens.textSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1
+        Box(Modifier.fillMaxWidth().height(0.75.dp).background(tokens.border.copy(alpha = 0.45f)))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .focusGroup()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            labels.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                val shape = RoundedCornerShape(if (style == NavBarStyle.PILL) 16.dp else 10.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(
+                            if (selected && style == NavBarStyle.PILL) tokens.primary.copy(alpha = 0.16f)
+                            else if (selected) tokens.surfaceFocus.copy(alpha = 0.55f)
+                            else Color.Transparent,
+                            shape
+                        )
+                        .clickable { onSelect(index, label) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Image(
+                        painter = painterResource(icons[index]),
+                        contentDescription = label,
+                        alpha = if (selected) 1f else 0.55f,
+                        modifier = Modifier.size(20.dp)
                     )
-                }
-                if (style == NavBarStyle.UNDERLINE && selected) {
-                    Box(Modifier.padding(top = 3.dp).width(18.dp).height(2.dp).background(tokens.primary, RoundedCornerShape(2.dp)))
+                    if (labelsVisible && style != NavBarStyle.MINIMAL) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            label,
+                            color = if (selected) tokens.textPrimary else tokens.textSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                    if (selected && style != NavBarStyle.PILL) {
+                        Box(
+                            Modifier
+                                .padding(top = 3.dp)
+                                .width(16.dp)
+                                .height(2.5.dp)
+                                .background(tokens.primary, RoundedCornerShape(2.dp))
+                        )
+                    }
                 }
             }
         }

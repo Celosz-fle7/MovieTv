@@ -87,22 +87,27 @@ fun BoundedPosterTile(
                 if (it.isFocused) vm.dispatch(StreamIntent.OnZoneItemFocused(zoneId, media.id))
             }
             .clip(tokens.cardShape)
-            .background(if (focused) tokens.surfaceFocus else tokens.surface)
+            .background(if (focused) tokens.surfaceFocus else Color.Transparent)
             .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) tokens.borderFocus else tokens.border.copy(alpha = 0.45f),
+                width = if (focused) 2.dp else 0.dp,
+                color = if (focused) tokens.borderFocus else Color.Transparent,
                 shape = tokens.cardShape
             )
             .clickable(onClick = onClick)
             .focusable()
-            .padding(8.dp)
+            .padding(if (focused) 4.dp else 0.dp)
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(tokens.cardAspect)
                 .clip(tokens.cardShape)
-                .background(tokens.surfaceElevated),
+                .background(tokens.surfaceElevated)
+                .border(
+                    width = 0.75.dp,
+                    color = tokens.border.copy(alpha = 0.3f),
+                    shape = tokens.cardShape
+                ),
             contentAlignment = Alignment.Center
         ) {
             Image(

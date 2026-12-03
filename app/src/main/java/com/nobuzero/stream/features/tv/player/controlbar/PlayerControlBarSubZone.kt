@@ -85,9 +85,22 @@ fun PlayerControlBarSubZone(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "$title  ·  ${playerState.streamFormat} (${playerState.detectedCodecs.joinToString("/").uppercase()}) · Mirror ${playerState.activeMirrorIndex + 1}/${playerState.totalMirrors}",
+                    title,
+                    color = tokens.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    "${playerState.streamFormat} · ${playerState.detectedCodecs.joinToString("/").uppercase()} · M${playerState.activeMirrorIndex + 1}/${playerState.totalMirrors}",
                     color = tokens.primary,
-                    fontSize = 13.sp,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .background(Color(0x99090B10), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
                     fontWeight = FontWeight.SemiBold
                 )
                 PlayerActionChip(R.drawable.ic_player_close, "Close", ZoneIds.PLAYER_CONTROL_BAR, "player_btn_close", vm) {

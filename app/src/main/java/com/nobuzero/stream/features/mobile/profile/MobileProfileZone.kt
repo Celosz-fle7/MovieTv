@@ -41,20 +41,31 @@ fun MobileProfileZone(vm: StreamViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(tokens.surface)
-                    .border(1.dp, tokens.border, RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(tokens.surfaceElevated)
+                    .border(0.75.dp, tokens.border.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
                     .padding(16.dp)
             ) {
                 Image(
                     painter = painterResource(if (profileSlice.session.isGuest) R.drawable.avatar_guest else R.drawable.avatar_main),
                     contentDescription = profileSlice.session.displayName,
-                    modifier = Modifier.size(54.dp).clip(CircleShape)
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, tokens.primary.copy(alpha = 0.7f), CircleShape)
                 )
-                Column {
-                    Text(profileSlice.session.displayName, color = tokens.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(profileSlice.session.planLabel, color = tokens.primary, fontSize = 13.sp)
-                    Text("Device: ${profileSlice.session.deviceName}", color = tokens.textSecondary, fontSize = 12.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(profileSlice.session.displayName, color = tokens.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        profileSlice.session.planLabel,
+                        color = tokens.primary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .background(tokens.primary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                    Text("Device: ${profileSlice.session.deviceName}", color = tokens.textSecondary, fontSize = 11.sp)
                 }
             }
         }
