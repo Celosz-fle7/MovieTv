@@ -156,7 +156,6 @@ class MovieBoxProvider(
         val media = mapSubjectToMedia(subject)
         MediaDetail(
             media = media,
-            synopsis = subject.optString("description", "").ifBlank { null },
             genres = subject.optString("genre", "").split(",").mapNotNull { it.trim().ifBlank { null } }
         )
     }
@@ -202,8 +201,7 @@ class MovieBoxProvider(
 
             StreamSource(
                 url = url,
-                quality = quality,
-                format = if (url.contains(".mpd")) "DASH" else "MP4"
+                mimeType = if (url.contains(".mpd")) "application/dash+xml" else "video/mp4"
             )
         }
 
@@ -283,8 +281,9 @@ class MovieBoxProvider(
             title = title,
             posterUrl = cover,
             backdropUrl = cover,
+            overview = obj.optString("description", ""),
+            rating = obj.optDouble("imdbRatingValue", 0.0).takeIf { it > 0.0 },
             year = obj.optString("releaseDate", "").take(4).toIntOrNull(),
-            rating = obj.optDouble("imdbRatingValue", 0.0).takeIf { it > 0.0 }?.toFloat(),
             type = if (subjectType == 2) "series" else "movie"
         )
     }
