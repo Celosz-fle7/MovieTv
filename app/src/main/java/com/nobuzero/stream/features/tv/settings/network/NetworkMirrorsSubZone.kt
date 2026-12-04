@@ -11,10 +11,28 @@ import com.nobuzero.stream.domain.AppSettings
 import com.nobuzero.stream.features.tv.settings.playback.SettingsRowItem
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
+import com.nobuzero.stream.presentation.controllers.SettingsSelectorPopup
 
 @Composable
 fun NetworkMirrorsSubZone(s: AppSettings, vm: StreamViewModel) {
+    val providerOptions = listOf("7movies" to "7Movies", "moviebox" to "MovieBox")
+    val activeLabel = providerOptions.firstOrNull { it.first == s.activeProviderId }?.second ?: "7Movies"
     Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsRowItem("Active Streaming Provider", activeLabel, ZoneIds.SETTINGS_NETWORK, "set_provider", vm) {
+            vm.dispatch(
+                StreamIntent.OpenSettingsSelector(
+                    SettingsSelectorPopup(
+                        title = "Active Streaming Provider",
+                        triggerKey = "set_provider",
+                        options = providerOptions,
+                        selectedKey = s.activeProviderId,
+                        onSelected = { chosen ->
+                            vm.dispatch(StreamIntent.UpdateSettings { it.copy(activeProviderId = chosen) })
+                        }
+                    )
+                )
+            )
+        }
         SettingsRowItem("Auto-Select Fastest Mirror", if (s.preferFastestMirror) "ON" else "OFF", ZoneIds.SETTINGS_NETWORK, "set_mirror", vm) {
             vm.dispatch(StreamIntent.UpdateSettings { it.copy(preferFastestMirror = !it.preferFastestMirror) })
         }

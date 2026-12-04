@@ -72,43 +72,69 @@ class AppContainer(context: Context) {
         )
         StreamingRepositoryImpl(resolver = resolver, cache = memoryCache)
     } else {
-        val sevenMovies = SevenMoviesProvider()
+        val providersMap = mapOf(
+            "7movies" to SevenMoviesProvider(),
+            "moviebox" to MovieBoxProvider()
+        )
+        fun activeProvider() = providersMap[profileAndSettingsStore.currentActiveProviderId()]
+            ?: providersMap.getValue("7movies")
+
         object : StreamingRepository {
-            override suspend fun getHome(): HomeContent =
-                memoryCache.getOrFetch("zone.home", "root", ttlMs = NamespacedMemoryCache.DEFAULT_TTL_MS) {
-                    sevenMovies.getHome()
+            override suspend fun getHome(): HomeContent {
+                val p = activeProvider()
+                return memoryCache.getOrFetch("zone.home", p.providerId, ttlMs = NamespacedMemoryCache.DEFAULT_TTL_MS) {
+                    p.getHome()
                 }.value
+            }
 
             override suspend fun getHero(): Media? =
                 getHome().featured
 
-            override suspend fun getTrending(): List<Media> =
-                memoryCache.getOrFetch("zone.trending", "list", ttlMs = NamespacedMemoryCache.DEFAULT_TTL_MS) {
-                    sevenMovies.getTrending()
+            override suspend fun getTrending(): List<Media> {
+                val p = activeProvider()
+                return memoryCache.getOrFetch("zone.trending", p.providerId, ttlMs = NamespacedMemoryCache.DEFAULT_TTL_MS) {
+                    p.getTrending()
                 }.value
+            }
 
-            override suspend fun getPopular(): List<Media> =
-                memoryCache.getOrFetch("zone.popular", "list", ttlMs = NamespacedMemoryCache.DEFAULT_TTL_MS) {
-                    sevenMovies.getPopular()
+            override suspend fun getPopular(): List<Media> {
+                val p = activeProvider()
+                return memoryCache.getOrFetch("zone.popular", p.providerId, ttlMs = NamespacedMemoryCache.DEFAULT_TTL_MS) {
+                    p.getPopular()
                 }.value
+            }
 
-            override suspend fun getCatalog(category: CatalogCategory, cursor: String?): PagedResult<Media> =
-                memoryCache.getOrFetch("zone.catalog.${category.name.lowercase()}", cursor ?: "page_1", ttlMs = NamespacedMemoryCache.DEFAULT_TTL_MS) {
-                    sevenMovies.getCatalog(category, cursor)
+            override suspend fun getCatalog(category: CatalogCategory, cursor: String?): PagedResult<Media> {
+                val p = activeProvider()
+                return memoryCache.getOrFetch(
+                    "zone.catalog.${p.providerId}.${category.name.lowercase()}",
+                    cursor ?: "page_1",
+                    ttlMs = NamespacedMemoryCache.DEFAULT_TTL_MS
+                ) {
+                    p.getCatalog(category, cursor)
                 }.value
+            }
 
-            override suspend fun search(query: String, cursor: String?): PagedResult<Media> =
-                memoryCache.getOrFetch("zone.search", "${query.trim().lowercase()}::${cursor ?: "page_1"}", ttlMs = 30_000L) {
-                    sevenMovies.search(query, cursor)
+            override suspend fun search(query: String, cursor: String?): PagedResult<Media> {
+                val p = activeProvider()
+                return memoryCache.getOrFetch(
+                    "zone.search.${p.providerId}",
+                    "${query.trim().lowercase()}::${cursor ?: "page_1"}",
+                    ttlMs = 30_000L
+                ) {
+                    p.search(query, cursor)
                 }.value
+            }
 
-            override suspend fun getDetail(id: String): MediaDetail =
-                memoryCache.getOrFetch("zone.detail", id, ttlMs = NamespacedMemoryCache.DEFAULT_TTL_MS) {
-                    sevenMovies.getDetail(id)
+            override suspend fun getDetail(id: String): MediaDetail {
+                val p = activeProvider()
+                return memoryCache.getOrFetch("zone.detail.${p.providerId}", id, ttlMs = NamespacedMemoryCache.DEFAULT_TTL_MS) {
+                    p.getDetail(id)
                 }.value
+            }
 
             override suspend fun getStream(id: String, episodeId: String?): StreamSource =
-                sevenMovies.resolveStream(id, episodeId)
+                activeProvider().resolveStream(id, episodeId)
         }
     }
 

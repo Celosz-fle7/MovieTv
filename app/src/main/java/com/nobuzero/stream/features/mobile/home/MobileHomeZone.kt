@@ -10,10 +10,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,6 +117,53 @@ fun MobileHomeZone(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    var providerMenuOpen by remember { mutableStateOf(false) }
+                    val activeProvider = settingsSlice.settings.activeProviderId
+                    val providerList = listOf("7movies" to "7Movies", "moviebox" to "MovieBox")
+
+                    Box {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(tokens.surfaceElevated)
+                                .border(0.75.dp, tokens.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                .clickable { providerMenuOpen = true }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                "☰",
+                                color = tokens.textPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = providerMenuOpen,
+                            onDismissRequest = { providerMenuOpen = false },
+                            modifier = Modifier.background(tokens.surfaceElevated)
+                        ) {
+                            providerList.forEach { (id, label) ->
+                                val selected = activeProvider == id
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (selected) "✓  $label" else "    $label",
+                                            color = if (selected) tokens.primary else tokens.textPrimary,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                            fontSize = 13.sp
+                                        )
+                                    },
+                                    onClick = {
+                                        providerMenuOpen = false
+                                        if (!selected) {
+                                            vm.dispatch(StreamIntent.UpdateSettings { it.copy(activeProviderId = id) })
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(12.dp))

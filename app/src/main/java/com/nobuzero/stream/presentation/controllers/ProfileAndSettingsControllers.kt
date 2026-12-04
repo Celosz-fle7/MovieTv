@@ -117,7 +117,15 @@ class SettingsZoneController(
     }
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
-        scope.launch { preferencesRepository?.updateSettings(transform) }
+        val prevProvider = _slice.value.settings.activeProviderId
+        scope.launch {
+            preferencesRepository?.updateSettings(transform)
+            val nextProvider = transform(_slice.value.settings).activeProviderId
+            if (nextProvider != prevProvider) {
+                memoryCache.clear()
+                onReloadHome()
+            }
+        }
     }
 
     fun resetDefaults() {

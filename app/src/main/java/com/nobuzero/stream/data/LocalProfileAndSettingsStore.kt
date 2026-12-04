@@ -57,6 +57,7 @@ class LocalProfileAndSettingsStore(context: Context) : ProfileRepository, AppPre
         }.getOrDefault(SubtitleSize.MEDIUM),
         defaultAudioLanguage = prefs.getString("audio_lang", "en") ?: "en",
         audioPassthrough = prefs.getBoolean("audio_passthrough", false),
+        activeProviderId = prefs.getString("active_provider_id", "7movies") ?: "7movies",
         preferFastestMirror = prefs.getBoolean("prefer_fastest_mirror", true),
         cellularDataSaver = prefs.getBoolean("cellular_data_saver", false),
         appLanguage = prefs.getString("app_lang", "id") ?: "id",
@@ -145,6 +146,8 @@ class LocalProfileAndSettingsStore(context: Context) : ProfileRepository, AppPre
         return pin.filter(Char::isDigit).take(4).hashCode().toString() == stored
     }
 
+    fun currentActiveProviderId(): String = _settings.value.activeProviderId
+
     override fun observeSettings(): Flow<AppSettings> = _settings.asStateFlow()
 
     override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) = withContext(Dispatchers.IO) {
@@ -173,6 +176,7 @@ class LocalProfileAndSettingsStore(context: Context) : ProfileRepository, AppPre
             .putString("sub_size", s.subtitleSize.name)
             .putString("audio_lang", s.defaultAudioLanguage)
             .putBoolean("audio_passthrough", s.audioPassthrough)
+            .putString("active_provider_id", s.activeProviderId)
             .putBoolean("prefer_fastest_mirror", s.preferFastestMirror)
             .putBoolean("cellular_data_saver", s.cellularDataSaver)
             .putString("app_lang", s.appLanguage)
