@@ -77,7 +77,7 @@ class CatalogZoneController(
         maxMaturityRating = maxRating
     }
 
-    fun loadCategory(category: CatalogCategory) {
+    fun loadCategory(category: CatalogCategory, cursor: String? = null) {
         val (zoneId, flow) = when (category) {
             CatalogCategory.DISCOVER -> ZoneIds.TAB_DISCOVER to _discover
             CatalogCategory.MOVIES -> ZoneIds.TAB_MOVIES to _movies
@@ -87,7 +87,7 @@ class CatalogZoneController(
             zoneId = zoneId,
             onLoading = { flow.update { it.copy(state = ZoneUiState.Loading) } },
             onSuccess = {
-                val page = repository.getCatalog(category)
+                val page = repository.getCatalog(category, cursor)
                 val filtered = MaturityFilter.filterMedia(page.items, kidsModeActive, maxMaturityRating)
                 val z = if (filtered.isEmpty()) ZoneUiState.Empty else ZoneUiState.Content(filtered.size)
                 zoneManager.setLoadState(zoneId, if (filtered.isEmpty()) ZoneLoadState.Empty else ZoneLoadState.Content(filtered.size))

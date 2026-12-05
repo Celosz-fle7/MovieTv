@@ -36,13 +36,13 @@ class SevenMoviesProvider(
     override val providerId: String = "7movies"
 
     override suspend fun getHome(): HomeContent = withContext(Dispatchers.IO) {
-        val trendingResp = fetchTmdbList("/trending/movie/week", page = 1, forcedType = "movie")
+        val nowPlayingResp = fetchTmdbList("/movie/now_playing", page = 1, forcedType = "movie")
         val popularResp = fetchTmdbList("/movie/popular", page = 1, forcedType = "movie")
         val tvResp = fetchTmdbList("/tv/popular", page = 1, forcedType = "series")
 
-        val featured = trendingResp.items.firstOrNull() ?: popularResp.items.firstOrNull()
-        val trending = trendingResp.items
-        val popular = (popularResp.items.take(10) + tvResp.items.take(10))
+        val featured = nowPlayingResp.items.firstOrNull() ?: tvResp.items.firstOrNull()
+        val trending = nowPlayingResp.items.ifEmpty { popularResp.items }
+        val popular = (tvResp.items.take(10) + popularResp.items.take(10))
             .distinctBy { it.id }
             .ifEmpty { trending }
 
@@ -54,18 +54,30 @@ class SevenMoviesProvider(
     }
 
     override suspend fun getTrending(): List<Media> = withContext(Dispatchers.IO) {
-        fetchTmdbList("/trending/movie/week", page = 1, forcedType = "movie").items
+        fetchTmdbList("/movie/now_playing", page = 1, forcedType = "movie").items
     }
 
     override suspend fun getPopular(): List<Media> = withContext(Dispatchers.IO) {
-        fetchTmdbList("/movie/popular", page = 1, forcedType = "movie").items
+        fetchTmdbList("/tv/popular", page = 1, forcedType = "series").items
     }
 
     override suspend fun getCatalog(category: CatalogCategory, cursor: String?): PagedResult<Media> =
         withContext(Dispatchers.IO) {
+            if (cursor != null && cursor.startsWith("genre:")) {
+                val parts = cursor.removePrefix("genre:").split(":")
+                val genreId = parts[0]
+                val page = parts.getOrNull(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                val isTv = category == CatalogCategory.SERIES
+                val endpoint = if (isTv) "/discover/tv&with_genres=$genreId" else "/discover/movie&with_genres=$genreId"
+                val forcedType = if (isTv) "series" else "movie"
+                val res = fetchTmdbList(endpoint, page, forcedType)
+                return@withContext res.copy(
+                    nextCursor = if (res.hasMore) "genre:$genreId:${page + 1}" else null
+                )
+            }
             val page = cursor?.toIntOrNull()?.coerceAtLeast(1) ?: 1
             when (category) {
-                CatalogCategory.DISCOVER -> fetchTmdbList("/trending/movie/week", page, forcedType = "movie")
+                CatalogCategory.DISCOVER -> fetchTmdbList("/movie/now_playing", page, forcedType = "movie")
                 CatalogCategory.MOVIES -> fetchTmdbList("/discover/movie", page, forcedType = "movie")
                 CatalogCategory.SERIES -> fetchTmdbList("/discover/tv", page, forcedType = "series")
             }
@@ -179,24 +191,29 @@ class SevenMoviesProvider(
             }
 
             if (candidates.isEmpty()) {
-                val sourceUrl = if (isTv) {
-                    "$playerHost/api/source/tv/$tmdbId/$season/$episode?token=$token&provider=&parent=embed.vidrift.net"
-                } else {
-                    "$playerHost/api/source/movie/$tmdbId?token=$token&provider=&parent=embed.vidrift.net"
-                }
-                val (sourceJson, _) = getJsonWithCookie(
-                    url = sourceUrl,
-                    origin = playerHost,
-                    referer = "$playerHost/embed2/play",
-                    cookieHeader = sessionCookie
-                )
-                val streams = sourceJson.optJSONArray("streams") ?: JSONArray()
-                for (i in 0 until streams.length()) {
-                    val s = streams.optJSONObject(i) ?: continue
-                    val rawUrl = s.optString("url", "").ifBlank { s.optString("proxyUrl", "") }
-                    if (rawUrl.isNotBlank()) {
-                        candidates.add(absolutizePlayerUrl(rawUrl))
+                for (prov in listOf("", "orion", "evion")) {
+                    val sourceUrl = if (isTv) {
+                        "$playerHost/api/source/tv/$tmdbId/$season/$episode?token=$token&provider=$prov&parent=embed.vidrift.net"
+                    } else {
+                        "$playerHost/api/source/movie/$tmdbId?token=$token&provider=$prov&parent=embed.vidrift.net"
                     }
+                    val sourceJson = runCatching {
+                        getJsonWithCookie(
+                            url = sourceUrl,
+                            origin = playerHost,
+                            referer = "$playerHost/embed2/play",
+                            cookieHeader = sessionCookie
+                        ).first
+                    }.getOrNull() ?: continue
+                    val streams = sourceJson.optJSONArray("streams") ?: continue
+                    for (i in 0 until streams.length()) {
+                        val s = streams.optJSONObject(i) ?: continue
+                        val rawUrl = s.optString("url", "").ifBlank { s.optString("proxyUrl", "") }
+                        if (rawUrl.isNotBlank()) {
+                            candidates.add(absolutizePlayerUrl(rawUrl))
+                        }
+                    }
+                    if (candidates.isNotEmpty()) break
                 }
             }
 
@@ -205,14 +222,22 @@ class SevenMoviesProvider(
                 throw ProviderHttpException(404, "No playable stream found for $mediaId")
             }
 
-            val streamHeaders = mapOf(
-                "User-Agent" to USER_AGENT,
-                "Referer" to "$playerHost/",
-                "Origin" to playerHost
-            )
+            val streamHeaders = buildMap {
+                put("User-Agent", USER_AGENT)
+                put("Referer", "$playerHost/")
+                put("Origin", playerHost)
+                sessionCookie?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
+            }
+            val resolvedMime = when {
+                primaryUrl.contains(".mp4", ignoreCase = true) -> "video/mp4"
+                primaryUrl.contains(".m3u8", ignoreCase = true) ||
+                    primaryUrl.contains("/proxy/hls", ignoreCase = true) ||
+                    primaryUrl.contains("/orion/", ignoreCase = true) -> "application/x-mpegURL"
+                else -> null
+            }
             StreamSource(
                 url = primaryUrl,
-                mimeType = "application/x-mpegURL",
+                mimeType = resolvedMime,
                 headers = streamHeaders,
                 backupUrls = candidates.drop(1),
                 subtitles = subtitles,

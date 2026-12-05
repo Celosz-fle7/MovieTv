@@ -16,6 +16,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.UUID
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -38,6 +39,18 @@ class MovieBoxProvider(
 
     @Volatile
     private var sessionToken: String? = null
+
+    private val deviceId: String = UUID.randomUUID().toString().replace("-", "")
+    private val clientInfoJson: String = JSONObject().apply {
+        put("package_name", "com.community.oneroom")
+        put("version_name", "3.0.13")
+        put("version_code", 50020132)
+        put("os", "android")
+        put("device_id", deviceId)
+        put("region", "ID")
+        put("lang", "in")
+        put("X-Play-Mode", "2")
+    }.toString()
 
     override suspend fun getHome(): HomeContent = withContext(Dispatchers.IO) {
         ensureSession()
@@ -205,12 +218,17 @@ class MovieBoxProvider(
             )
         }
 
-    private fun ensureSession() {
-        if (!sessionToken.isNullOrBlank()) return
+    private fun ensureSession(force: Boolean = false) {
+        if (!force && !sessionToken.isNullOrBlank()) return
         val conn = openSignedConnection("GET", primaryHost, "/wefeed-mobile-bff/app/config", null)
         try {
             if (conn.responseCode in 200..299) {
-                sessionToken = conn.getHeaderField("x-user")?.takeIf { it.isNotBlank() }
+                val rawUser = conn.getHeaderField("x-user")?.trim().orEmpty()
+                if (rawUser.startsWith("{")) {
+                    sessionToken = JSONObject(rawUser).optString("token").takeIf { it.isNotBlank() }
+                } else if (rawUser.isNotBlank()) {
+                    sessionToken = rawUser
+                }
             }
         } finally {
             conn.disconnect()
@@ -221,9 +239,16 @@ class MovieBoxProvider(
         val hosts = listOf(primaryHost, fallbackHost)
         var lastError: Throwable? = null
         for (host in hosts) {
-            val conn = openSignedConnection(method, host, path, jsonBody)
+            var conn = openSignedConnection(method, host, path, jsonBody)
             try {
-                val code = conn.responseCode
+                var code = conn.responseCode
+                if (code == 401 || code == 407) {
+                    conn.disconnect()
+                    sessionToken = null
+                    ensureSession(force = true)
+                    conn = openSignedConnection(method, host, path, jsonBody)
+                    code = conn.responseCode
+                }
                 if (code !in 200..299) {
                     throw ProviderHttpException(code, "MovieBox HTTP $code on $path")
                 }
@@ -244,30 +269,45 @@ class MovieBoxProvider(
         path: String,
         jsonBody: String?
     ): HttpURLConnection {
-        val timestamp = (System.currentTimeMillis() / 1000L).toString()
-        val accept = "application/json"
+        val timestamp = System.currentTimeMillis().toString()
+        val accept = "*/*"
         val contentType = if (jsonBody != null) "application/json" else ""
         val bodyBytes = jsonBody?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
         val contentLength = if (jsonBody != null) bodyBytes.size.toString() else ""
-        val bodyMd5 = if (jsonBody != null) md5Hex(bodyBytes) else ""
+        val bodyMd5 = if (jsonBody != null) md5Hex(bodyBytes.copyOf(minOf(bodyBytes.size, 102400))) else ""
+        val formattedPath = formatCanonicalPath(path)
 
-        val stringToSign = "$method\n$accept\n$contentType\n$contentLength\n$timestamp\n$bodyMd5\n$path"
-        val signature = hmacMd5Base64(stringToSign)
+        val stringToSign = "$method\n$accept\n$contentType\n$contentLength\n$timestamp\n$bodyMd5\n$formattedPath"
+        val signature = "$timestamp|2|${hmacMd5Base64(stringToSign)}"
+        val revMd5 = md5Hex(timestamp.reversed().toByteArray(Charsets.UTF_8))
 
         return (URL("$host$path").openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 10_000
             readTimeout = 15_000
             setRequestProperty("Accept", accept)
+            setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("x-tr-signature", signature)
-            setRequestProperty("x-tr-timestamp", timestamp)
-            sessionToken?.let { setRequestProperty("x-user", it) }
+            setRequestProperty("X-Client-Token", "$timestamp,$revMd5")
+            setRequestProperty("X-Client-Info", clientInfoJson)
+            setRequestProperty("X-Client-Status", "1")
+            sessionToken?.let { setRequestProperty("Authorization", "Bearer $it") }
             if (jsonBody != null) {
                 setRequestProperty("Content-Type", contentType)
                 doOutput = true
                 outputStream.use { it.write(bodyBytes) }
             }
         }
+    }
+
+    private fun formatCanonicalPath(pathAndQuery: String): String {
+        val qIdx = pathAndQuery.indexOf('?')
+        if (qIdx == -1) return pathAndQuery
+        val basePath = pathAndQuery.substring(0, qIdx)
+        val query = pathAndQuery.substring(qIdx + 1)
+        if (query.isBlank()) return basePath
+        val sorted = query.split("&").filter { it.isNotBlank() }.sortedBy { it.substringBefore("=") }.joinToString("&")
+        return "$basePath?$sorted"
     }
 
     private fun mapSubjectToMedia(obj: JSONObject): Media {
@@ -311,5 +351,7 @@ class MovieBoxProvider(
 
     companion object {
         private const val SECRET_B64 = "76iRl07s0xSN9jqmEWAt79EBJZulIQIsV64FZr2O"
+        private const val USER_AGENT =
+            "com.community.oneroom/50020132 (Linux; U; Android 16; id_ID; Infinix X6870; Build/BP2A.250605.031.A3; Cronet/155.0.8059.16)"
     }
 }
