@@ -104,7 +104,8 @@ object AppUpdateManager {
                 if (conn.responseCode !in 200..299) {
                     error("Download HTTP ${conn.responseCode}")
                 }
-                val totalBytes = conn.contentLengthLong
+                val totalBytes = conn.getHeaderField("Content-Length")?.toLongOrNull()
+                    ?: conn.contentLength.toLong()
                 var downloaded = 0L
                 var lastPct = -1
                 val buffer = ByteArray(16 * 1024)
