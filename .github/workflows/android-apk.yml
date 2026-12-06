@@ -47,6 +47,12 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Set up persistent OTA debug keystore
+        if: ${{ secrets.OTA_KEYSTORE_B64 != '' }}
+        run: |
+          mkdir -p "$HOME/.android"
+          echo "${{ secrets.OTA_KEYSTORE_B64 }}" | base64 -d > "$HOME/.android/debug.keystore"
+
       - name: Run JVM unit tests & Android Lint
         run: gradle testDebugUnitTest lintDebug
 
