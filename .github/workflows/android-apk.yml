@@ -53,7 +53,7 @@ jobs:
         run: |
           if [ -n "$OTA_KEYSTORE_B64" ]; then
             echo "$OTA_KEYSTORE_B64" | base64 -d > app/ota-debug.keystore
-            keytool -list -keystore app/ota-debug.keystore -storepass android | grep -E "Alias|SHA256"
+            keytool -list -v -keystore app/ota-debug.keystore -storepass android | grep -E "Alias|SHA256" || true
           fi
 
       - name: Run JVM unit tests & Android Lint
