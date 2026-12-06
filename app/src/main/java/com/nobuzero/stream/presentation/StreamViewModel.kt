@@ -1,8 +1,11 @@
 package com.nobuzero.stream.presentation
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.nobuzero.stream.data.AppUpdateCheckResult
+import com.nobuzero.stream.data.AppUpdateManager
 import com.nobuzero.stream.core.back.BackManager
 import com.nobuzero.stream.core.cache.NamespacedMemoryCache
 import com.nobuzero.stream.core.decoder.DecoderCapabilityManager
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * Root coordinator ViewModel delegating state and execution to 6 isolated feature controllers.
@@ -49,6 +53,9 @@ class StreamViewModel(
 
     private val _shell = MutableStateFlow(ShellNavState())
     val shell: StateFlow<ShellNavState> = _shell.asStateFlow()
+
+    private val _updateState = MutableStateFlow(AppUpdateUiState())
+    val updateState: StateFlow<AppUpdateUiState> = _updateState.asStateFlow()
 
     val homeController = HomeZoneController(viewModelScope, repository, libraryRepository, zoneManager, supervisor)
     val catalogController = CatalogZoneController(viewModelScope, repository, libraryRepository, zoneManager, supervisor)
@@ -100,7 +107,11 @@ class StreamViewModel(
 
     private fun configureBackStack() {
         backManager.register(BackManager.Layer.DIALOG) {
-            if (_shell.value.error != null) { dispatch(StreamIntent.ErrorDismissed); true } else false
+            if (_updateState.value.popupVisible && !_updateState.value.downloading) {
+                dismissUpdatePopup(); true
+            } else if (_shell.value.error != null) {
+                dispatch(StreamIntent.ErrorDismissed); true
+            } else false
         }
         backManager.register(BackManager.Layer.PLAYER_POPUP) {
             val p = playerControllerZone.slice.value
@@ -136,7 +147,8 @@ class StreamViewModel(
     fun dispatchBack(): Boolean = backManager.dispatchBack()
 
     fun hasActiveBackTarget(): Boolean =
-        _shell.value.error != null ||
+        _updateState.value.popupVisible ||
+            _shell.value.error != null ||
             playerControllerZone.slice.value.visible ||
             settingsController.slice.value.activeSelectorPopup != null ||
             detailController.slice.value.selected != null ||
@@ -147,6 +159,12 @@ class StreamViewModel(
             StreamIntent.LoadHome -> homeController.loadAllStaggered()
             is StreamIntent.RetryZone -> retryZone(intent.zoneId)
             is StreamIntent.Navigate -> navigateTo(intent.destination)
+            is StreamIntent.SelectSubProvider -> {
+                if (detailController.slice.value.selected != null) detailController.close()
+                if (settingsController.slice.value.activeSelectorPopup != null) settingsController.closeSelectorPopup()
+                _shell.update { it.copy(destination = AppDestination.DISCOVER, error = null) }
+                catalogController.selectSubProvider(intent.networkId, CatalogCategory.DISCOVER)
+            }
             is StreamIntent.SearchChanged -> catalogController.onSearchQueryChanged(intent.query)
             is StreamIntent.SelectSearchGenre -> catalogController.onGenreChipSelected(intent.genre)
             StreamIntent.ClearRecentSearches -> catalogController.clearRecentSearches()
@@ -189,7 +207,102 @@ class StreamViewModel(
                 playerControllerZone.clearStreamError()
                 _shell.update { it.copy(error = null) }
             }
+            is StreamIntent.CheckAppUpdate -> checkAppUpdate(intent.openPopupIfUpToDate)
+            StreamIntent.DismissAppUpdatePopup -> dismissUpdatePopup()
         }
+    }
+
+    fun checkAppUpdate(openPopupIfUpToDate: Boolean = true) {
+        if (_updateState.value.checking || _updateState.value.downloading) return
+        viewModelScope.launch {
+            _updateState.update {
+                it.copy(
+                    checking = true,
+                    popupVisible = if (openPopupIfUpToDate) true else it.popupVisible,
+                    errorMessage = null,
+                    statusMessage = "Memeriksa pembaruan terbaru..."
+                )
+            }
+            when (val res = AppUpdateManager.checkLatestRelease()) {
+                is AppUpdateCheckResult.UpdateAvailable -> {
+                    _updateState.update {
+                        it.copy(
+                            checking = false,
+                            popupVisible = true,
+                            availableRelease = res.release,
+                            upToDateVersion = null,
+                            statusMessage = "Versi baru v${res.release.versionName} tersedia!",
+                            errorMessage = null
+                        )
+                    }
+                }
+                is AppUpdateCheckResult.UpToDate -> {
+                    _updateState.update {
+                        it.copy(
+                            checking = false,
+                            popupVisible = openPopupIfUpToDate,
+                            availableRelease = null,
+                            upToDateVersion = res.currentVersion,
+                            statusMessage = "Aplikasi sudah versi terbaru (v${res.currentVersion}).",
+                            errorMessage = null
+                        )
+                    }
+                }
+                is AppUpdateCheckResult.Error -> {
+                    _updateState.update {
+                        it.copy(
+                            checking = false,
+                            popupVisible = openPopupIfUpToDate,
+                            errorMessage = res.message,
+                            statusMessage = "Gagal memeriksa update."
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun startUpdateDownload(context: Context) {
+        val release = _updateState.value.availableRelease ?: return
+        if (_updateState.value.downloading) return
+        viewModelScope.launch {
+            _updateState.update {
+                it.copy(
+                    downloading = true,
+                    downloadProgress = 0,
+                    errorMessage = null,
+                    statusMessage = "Mengunduh v${release.versionName}..."
+                )
+            }
+            val res = AppUpdateManager.downloadAndInstall(context, release.apkUrl) { pct ->
+                _updateState.update { cur -> cur.copy(downloadProgress = pct) }
+            }
+            res.fold(
+                onSuccess = {
+                    _updateState.update {
+                        it.copy(
+                            downloading = false,
+                            downloadProgress = 100,
+                            statusMessage = "Installer dibuka untuk v${release.versionName}"
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _updateState.update {
+                        it.copy(
+                            downloading = false,
+                            errorMessage = err.message ?: "Gagal mengunduh APK",
+                            statusMessage = "Unduhan gagal."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun dismissUpdatePopup() {
+        if (_updateState.value.downloading) return
+        _updateState.update { it.copy(popupVisible = false) }
     }
 
     private fun navigateTo(destination: AppDestination) {
@@ -197,9 +310,18 @@ class StreamViewModel(
         if (settingsController.slice.value.activeSelectorPopup != null) settingsController.closeSelectorPopup()
         _shell.update { it.copy(destination = destination, error = null) }
         when (destination) {
-            AppDestination.DISCOVER -> catalogController.loadCategory(CatalogCategory.DISCOVER)
-            AppDestination.MOVIES -> catalogController.loadCategory(CatalogCategory.MOVIES)
-            AppDestination.SERIES -> catalogController.loadCategory(CatalogCategory.SERIES)
+            AppDestination.DISCOVER -> catalogController.loadCategory(
+                CatalogCategory.DISCOVER,
+                catalogController.filter.value.copy(page = 1).toCursor()
+            )
+            AppDestination.MOVIES -> catalogController.loadCategory(
+                CatalogCategory.MOVIES,
+                catalogController.filter.value.copy(mediaType = com.nobuzero.stream.data.flixvision.MediaFilterType.MOVIES, genreId = null, page = 1).toCursor()
+            )
+            AppDestination.SERIES -> catalogController.loadCategory(
+                CatalogCategory.SERIES,
+                catalogController.filter.value.copy(mediaType = com.nobuzero.stream.data.flixvision.MediaFilterType.SERIES, genreId = null, page = 1).toCursor()
+            )
             else -> Unit
         }
     }

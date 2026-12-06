@@ -28,9 +28,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nobuzero.stream.core.zone.ZoneId
 import com.nobuzero.stream.core.zone.ZoneIds
+import com.nobuzero.stream.data.flixvision.FlixVisionCatalogSpec
+import com.nobuzero.stream.domain.CatalogCategory
 import com.nobuzero.stream.domain.Media
 import com.nobuzero.stream.features.common.BoundedMediaGrid
 import com.nobuzero.stream.features.common.FixedZoneRailSkeleton
+import com.nobuzero.stream.features.common.SubProviderFilterBar
+import com.nobuzero.stream.features.common.SubProviderLogoRail
 import com.nobuzero.stream.features.common.ZoneReloadFallback
 import com.nobuzero.stream.features.tv.continuewatching.TvContinueWatchingZone
 import com.nobuzero.stream.features.tv.hero.TvHeroZone
@@ -67,6 +71,7 @@ fun TvShellZone(
             when (shell.destination) {
                 AppDestination.SEARCH -> TvSearchDestination(vm)
                 AppDestination.MY_LIST -> TvGridDestination("My List", ZoneIds.TAB_MY_LIST, vm.catalogController.myList, "Your list is empty", vm)
+                AppDestination.DISCOVER -> TvGridDestination("Discover", ZoneIds.TAB_DISCOVER, vm.catalogController.discover, "No content available", vm)
                 AppDestination.MOVIES -> TvGridDestination("Movies", ZoneIds.TAB_MOVIES, vm.catalogController.movies, "No movies available", vm)
                 AppDestination.SERIES -> TvGridDestination("Series", ZoneIds.TAB_SERIES, vm.catalogController.series, "No series available", vm)
                 AppDestination.PROFILE -> TvProfileZone(vm)
@@ -76,6 +81,16 @@ fun TvShellZone(
                     verticalArrangement = Arrangement.spacedBy(26.dp)
                 ) {
                     item(key = "tv_hero", contentType = "hero") { TvHeroZone(vm) }
+                    item(key = "tv_sub_providers", contentType = "sub_providers") {
+                        val activeFilter by vm.catalogController.filter.collectAsStateWithLifecycle()
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Streaming Networks", color = tokens.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            SubProviderLogoRail(
+                                selectedNetworkId = activeFilter.networkId,
+                                onSelect = { sp -> vm.dispatch(StreamIntent.SelectSubProvider(sp.id)) }
+                            )
+                        }
+                    }
                     item(key = "tv_trending", contentType = "rail") { TvTrendingZone(vm) }
                     item(key = "tv_continue_watching", contentType = "rail") { TvContinueWatchingZone(vm) }
                     item(key = "tv_recommended", contentType = "rail") { TvRecommendedZone(vm) }
@@ -230,16 +245,55 @@ private fun TvGridDestination(
     vm: StreamViewModel
 ) {
     val slice by sliceFlow.collectAsStateWithLifecycle()
+    val filter by vm.catalogController.filter.collectAsStateWithLifecycle()
     val tokens = NobuzeroTheme.tokens
-    Column(Modifier.fillMaxSize().padding(30.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(title, color = tokens.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        when (val z = slice.state) {
-            ZoneUiState.Loading -> FixedZoneRailSkeleton(cardWidth = 180.dp, cardHeight = 160.dp)
-            is ZoneUiState.Error -> ZoneReloadFallback(z.message) { vm.dispatch(StreamIntent.RetryZone(zoneId)) }
-            ZoneUiState.Empty -> Text(emptyLabel, color = tokens.textSecondary)
-            is ZoneUiState.Content -> {
-                if (slice.items.isEmpty()) Text(emptyLabel, color = tokens.textSecondary)
-                else BoundedMediaGrid(slice.items.distinctBy { it.id }, zoneId, vm, columns = 4)
+    val catalogCategory = when (zoneId) {
+        ZoneIds.TAB_DISCOVER -> CatalogCategory.DISCOVER
+        ZoneIds.TAB_MOVIES -> CatalogCategory.MOVIES
+        ZoneIds.TAB_SERIES -> CatalogCategory.SERIES
+        else -> null
+    }
+    val headerTitle = if (catalogCategory != null) {
+        "$title · ${FlixVisionCatalogSpec.findSubProvider(filter.networkId).name}"
+    } else title
+
+    Column(Modifier.fillMaxSize().padding(30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(headerTitle, color = tokens.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        if (catalogCategory != null) {
+            SubProviderLogoRail(
+                selectedNetworkId = filter.networkId,
+                onSelect = { sp ->
+                    vm.catalogController.selectSubProvider(
+                        networkId = sp.id,
+                        category = catalogCategory,
+                        mediaType = filter.mediaType
+                    )
+                }
+            )
+            SubProviderFilterBar(
+                filter = filter,
+                allowTypeSwitch = (catalogCategory == CatalogCategory.DISCOVER),
+                onFilterChanged = { transform ->
+                    vm.catalogController.updateFilter(catalogCategory, transform)
+                }
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (val z = slice.state) {
+                ZoneUiState.Loading -> FixedZoneRailSkeleton(cardWidth = 180.dp, cardHeight = 160.dp)
+                is ZoneUiState.Error -> ZoneReloadFallback(z.message) { vm.dispatch(StreamIntent.RetryZone(zoneId)) }
+                ZoneUiState.Empty -> Text(emptyLabel, color = tokens.textSecondary)
+                is ZoneUiState.Content -> {
+                    if (slice.items.isEmpty()) Text(emptyLabel, color = tokens.textSecondary)
+                    else BoundedMediaGrid(
+                        media = slice.items.distinctBy { it.id },
+                        zoneId = zoneId,
+                        vm = vm,
+                        columns = 4,
+                        hasMore = slice.hasMore && catalogCategory != null,
+                        onLoadMore = catalogCategory?.let { cat -> { vm.catalogController.loadNextPage(cat) } }
+                    )
+                }
             }
         }
     }

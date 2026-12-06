@@ -1,6 +1,7 @@
 package com.nobuzero.stream.presentation
 
 import com.nobuzero.stream.core.zone.ZoneId
+import com.nobuzero.stream.data.AppReleaseInfo
 import com.nobuzero.stream.domain.AppSettings
 import com.nobuzero.stream.domain.Media
 import com.nobuzero.stream.presentation.controllers.SettingsSelectorPopup
@@ -22,10 +23,22 @@ data class ShellNavState(
     val error: String? = null
 )
 
+data class AppUpdateUiState(
+    val checking: Boolean = false,
+    val popupVisible: Boolean = false,
+    val availableRelease: AppReleaseInfo? = null,
+    val upToDateVersion: String? = null,
+    val downloading: Boolean = false,
+    val downloadProgress: Int = 0,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
+)
+
 sealed interface StreamIntent {
     data object LoadHome : StreamIntent
     data class RetryZone(val zoneId: ZoneId) : StreamIntent
     data class Navigate(val destination: AppDestination) : StreamIntent
+    data class SelectSubProvider(val networkId: String) : StreamIntent
     data class SearchChanged(val query: String) : StreamIntent
     data class SelectSearchGenre(val genre: String?) : StreamIntent
     data object ClearRecentSearches : StreamIntent
@@ -55,4 +68,6 @@ sealed interface StreamIntent {
     data object ClearFocusRestore : StreamIntent
     data object ClearSelection : StreamIntent
     data object ErrorDismissed : StreamIntent
+    data class CheckAppUpdate(val openPopupIfUpToDate: Boolean = true) : StreamIntent
+    data object DismissAppUpdatePopup : StreamIntent
 }

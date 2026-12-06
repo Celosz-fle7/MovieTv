@@ -83,7 +83,11 @@ object AppUpdateManager {
         }
     }
 
-    suspend fun downloadAndInstall(context: Context, apkUrl: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun downloadAndInstall(
+        context: Context,
+        apkUrl: String,
+        onProgress: (Int) -> Unit = {}
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
             val tempFile = File(updatesDir, "movietv-update.apk.tmp")
@@ -100,11 +104,28 @@ object AppUpdateManager {
                 if (conn.responseCode !in 200..299) {
                     error("Download HTTP ${conn.responseCode}")
                 }
+                val totalBytes = conn.contentLengthLong
+                var downloaded = 0L
+                var lastPct = -1
+                val buffer = ByteArray(16 * 1024)
                 conn.inputStream.use { input ->
                     tempFile.outputStream().use { output ->
-                        input.copyTo(output, bufferSize = 16 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (totalBytes > 0L) {
+                                val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                if (pct != lastPct) {
+                                    lastPct = pct
+                                    onProgress(pct)
+                                }
+                            }
+                        }
                     }
                 }
+                onProgress(100)
                 if (apkFile.exists()) apkFile.delete()
                 if (!tempFile.renameTo(apkFile)) {
                     tempFile.copyTo(apkFile, overwrite = true)

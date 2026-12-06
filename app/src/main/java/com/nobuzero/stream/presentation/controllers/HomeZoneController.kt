@@ -27,7 +27,9 @@ data class HeroZoneSlice(
 
 data class RailZoneSlice<T>(
     val state: ZoneUiState = ZoneUiState.Loading,
-    val items: List<T> = emptyList()
+    val items: List<T> = emptyList(),
+    val nextCursor: String? = null,
+    val hasMore: Boolean = false
 )
 
 /**

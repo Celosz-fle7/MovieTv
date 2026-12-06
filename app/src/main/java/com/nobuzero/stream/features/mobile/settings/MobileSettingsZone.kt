@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nobuzero.stream.features.common.AppUpdateMenuPanel
 import com.nobuzero.stream.features.tv.settings.appearance.AppearanceSubZone
 import com.nobuzero.stream.features.tv.settings.codec.CodecDecoderSubZone
 import com.nobuzero.stream.features.tv.settings.homelayout.HomeLayoutSubZone
@@ -41,6 +42,7 @@ private enum class MobileSettingsGroup(val label: String) {
     SUBTITLE_AUDIO("Subtitle / Audio"),
     NETWORK("Network"),
     STORAGE("Storage"),
+    UPDATE("Update"),
     SYSTEM("System")
 }
 
@@ -97,6 +99,7 @@ fun MobileSettingsZone(vm: StreamViewModel) {
                         MobileSettingsGroup.SUBTITLE_AUDIO -> SubtitleAudioSubZone(settingsSlice.settings, vm)
                         MobileSettingsGroup.NETWORK -> NetworkMirrorsSubZone(settingsSlice.settings, vm)
                         MobileSettingsGroup.STORAGE -> StorageCacheSubZone(vm)
+                        MobileSettingsGroup.UPDATE -> AppUpdateMenuPanel(vm)
                         MobileSettingsGroup.SYSTEM -> SystemInfoSubZone(settingsSlice.deviceCodecSummary, vm)
                     }
                 }

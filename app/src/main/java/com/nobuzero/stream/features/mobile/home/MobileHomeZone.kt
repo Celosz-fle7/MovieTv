@@ -10,8 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +39,7 @@ import com.nobuzero.stream.domain.ThemeConfig
 import com.nobuzero.stream.features.common.BoundedPosterTile
 import com.nobuzero.stream.features.common.FixedHeroSkeleton
 import com.nobuzero.stream.features.common.FixedZoneRailSkeleton
+import com.nobuzero.stream.features.common.SubProviderLogoRail
 import com.nobuzero.stream.features.common.ZoneReloadFallback
 import com.nobuzero.stream.features.mobile.discover.MobileDiscoverZone
 import com.nobuzero.stream.features.mobile.profile.MobileProfileZone
@@ -117,51 +116,40 @@ fun MobileHomeZone(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    var providerMenuOpen by remember { mutableStateOf(false) }
-                    val activeProvider = settingsSlice.settings.activeProviderId
-                    val providerList = listOf("7movies" to "7Movies", "moviebox" to "MovieBox")
-
-                    Box {
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(tokens.surfaceElevated)
-                                .border(0.75.dp, tokens.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                                .clickable { providerMenuOpen = true }
-                                .padding(horizontal = 10.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                "☰",
-                                color = tokens.textPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
+                    val updateState by vm.updateState.collectAsStateWithLifecycle()
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(tokens.surfaceElevated)
+                            .border(
+                                0.75.dp,
+                                if (updateState.availableRelease != null) tokens.primary else tokens.border.copy(alpha = 0.5f),
+                                RoundedCornerShape(12.dp)
                             )
-                        }
-                        DropdownMenu(
-                            expanded = providerMenuOpen,
-                            onDismissRequest = { providerMenuOpen = false },
-                            modifier = Modifier.background(tokens.surfaceElevated)
-                        ) {
-                            providerList.forEach { (id, label) ->
-                                val selected = activeProvider == id
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (selected) "✓  $label" else "    $label",
-                                            color = if (selected) tokens.primary else tokens.textPrimary,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                            fontSize = 13.sp
-                                        )
-                                    },
-                                    onClick = {
-                                        providerMenuOpen = false
-                                        if (!selected) {
-                                            vm.dispatch(StreamIntent.UpdateSettings { it.copy(activeProviderId = id) })
-                                        }
-                                    }
-                                )
-                            }
-                        }
+                            .clickable { vm.dispatch(StreamIntent.CheckAppUpdate(openPopupIfUpToDate = true)) }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            if (updateState.availableRelease != null) "Update!" else "Update",
+                            color = if (updateState.availableRelease != null) tokens.primary else tokens.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(tokens.surfaceElevated)
+                            .border(0.75.dp, tokens.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            .clickable { vm.dispatch(StreamIntent.Navigate(AppDestination.DISCOVER)) }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            "Networks",
+                            color = tokens.primary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
 
                     Box(
@@ -233,6 +221,21 @@ private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: A
                             .padding(horizontal = 16.dp, vertical = 7.dp)
                     )
                 }
+            }
+        }
+        item(key = "mob_sub_providers", contentType = "sub_providers") {
+            val activeFilter by vm.catalogController.filter.collectAsStateWithLifecycle()
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Streaming Networks",
+                    color = tokens.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                SubProviderLogoRail(
+                    selectedNetworkId = activeFilter.networkId,
+                    onSelect = { sp -> vm.dispatch(StreamIntent.SelectSubProvider(sp.id)) }
+                )
             }
         }
         item(key = "mob_hero", contentType = "hero") {

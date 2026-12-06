@@ -127,7 +127,7 @@ data class AppSettings(
     val defaultAudioLanguage: String = "en",
     val audioPassthrough: Boolean = false,
     // 4. Network & mirrors
-    val activeProviderId: String = "7movies",
+    val activeProviderId: String = "flixvision",
     val preferFastestMirror: Boolean = true,
     val cellularDataSaver: Boolean = false,
     // 5. Appearance & UX

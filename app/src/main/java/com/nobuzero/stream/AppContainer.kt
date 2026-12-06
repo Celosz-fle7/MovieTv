@@ -12,8 +12,7 @@ import com.nobuzero.stream.data.ProviderResolver
 import com.nobuzero.stream.data.RemoteConfigDataSource
 import com.nobuzero.stream.data.RestProvider
 import com.nobuzero.stream.data.StreamingRepositoryImpl
-import com.nobuzero.stream.data.moviebox.MovieBoxProvider
-import com.nobuzero.stream.data.sevenmovies.SevenMoviesProvider
+import com.nobuzero.stream.data.flixvision.FlixVisionProvider
 import com.nobuzero.stream.domain.AppPreferencesRepository
 import com.nobuzero.stream.domain.AuthSessionProvider
 import com.nobuzero.stream.domain.CatalogCategory
@@ -58,8 +57,7 @@ class AppContainer(context: Context) {
             remoteConfig = remoteConfig,
             factory = { cfg, endpoints ->
                 when (cfg.id.lowercase()) {
-                    "7movies" -> SevenMoviesProvider()
-                    "moviebox" -> MovieBoxProvider()
+                    "flixvision" -> FlixVisionProvider()
                     else -> RestProvider(
                         config = cfg,
                         http = httpClient,
@@ -72,12 +70,8 @@ class AppContainer(context: Context) {
         )
         StreamingRepositoryImpl(resolver = resolver, cache = memoryCache)
     } else {
-        val providersMap = mapOf(
-            "7movies" to SevenMoviesProvider(),
-            "moviebox" to MovieBoxProvider()
-        )
-        fun activeProvider() = providersMap[profileAndSettingsStore.currentActiveProviderId()]
-            ?: providersMap.getValue("7movies")
+        val flixVisionProvider = FlixVisionProvider()
+        fun activeProvider() = flixVisionProvider
 
         object : StreamingRepository {
             override suspend fun getHome(): HomeContent {

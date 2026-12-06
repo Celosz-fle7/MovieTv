@@ -57,7 +57,7 @@ class LocalProfileAndSettingsStore(context: Context) : ProfileRepository, AppPre
         }.getOrDefault(SubtitleSize.MEDIUM),
         defaultAudioLanguage = prefs.getString("audio_lang", "en") ?: "en",
         audioPassthrough = prefs.getBoolean("audio_passthrough", false),
-        activeProviderId = prefs.getString("active_provider_id", "7movies") ?: "7movies",
+        activeProviderId = prefs.getString("active_provider_id", "flixvision") ?: "flixvision",
         preferFastestMirror = prefs.getBoolean("prefer_fastest_mirror", true),
         cellularDataSaver = prefs.getBoolean("cellular_data_saver", false),
         appLanguage = prefs.getString("app_lang", "id") ?: "id",

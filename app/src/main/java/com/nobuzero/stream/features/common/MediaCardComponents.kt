@@ -10,6 +10,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -197,7 +198,9 @@ fun BoundedMediaGrid(
     media: List<Media>,
     zoneId: ZoneId,
     vm: StreamViewModel,
-    columns: Int
+    columns: Int,
+    hasMore: Boolean = false,
+    onLoadMore: (() -> Unit)? = null
 ) {
     val tokens = NobuzeroTheme.tokens
     LazyVerticalGrid(
@@ -218,6 +221,35 @@ fun BoundedMediaGrid(
                 vm = vm,
                 modifier = Modifier.fillMaxWidth()
             ) { vm.dispatch(StreamIntent.SelectMedia(item, zoneId)) }
+        }
+        if (hasMore && onLoadMore != null) {
+            item(
+                key = "load_more_footer",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "load_more_footer"
+            ) {
+                var focused by remember { mutableStateOf(false) }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .onFocusChanged { focused = it.isFocused }
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (focused) tokens.primary else tokens.surfaceElevated)
+                        .border(1.dp, if (focused) tokens.borderFocus else tokens.border, RoundedCornerShape(12.dp))
+                        .clickable(onClick = onLoadMore)
+                        .focusable()
+                        .padding(vertical = 12.dp)
+                ) {
+                    Text(
+                        "Load More",
+                        color = if (focused) tokens.onPrimary else tokens.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 }

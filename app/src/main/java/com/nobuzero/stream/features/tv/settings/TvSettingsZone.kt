@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nobuzero.stream.features.common.AppUpdateMenuPanel
 import com.nobuzero.stream.features.tv.settings.appearance.AppearanceSubZone
 import com.nobuzero.stream.features.tv.settings.codec.CodecDecoderSubZone
 import com.nobuzero.stream.features.tv.settings.homelayout.HomeLayoutSubZone
@@ -37,6 +38,7 @@ private enum class TvSettingsSubZone(val label: String) {
     STORAGE("Storage & Cache"),
     APPEARANCE("Theme & Appearance"),
     HOME_LAYOUT("Home Layout"),
+    UPDATE("App Update"),
     SYSTEM("System & Updates")
 }
 
@@ -83,6 +85,7 @@ fun TvSettingsZone(vm: StreamViewModel) {
                         TvSettingsSubZone.STORAGE -> StorageCacheSubZone(vm)
                         TvSettingsSubZone.APPEARANCE -> AppearanceSubZone(settingsSlice.settings, vm)
                         TvSettingsSubZone.HOME_LAYOUT -> HomeLayoutSubZone(settingsSlice.settings, vm)
+                        TvSettingsSubZone.UPDATE -> AppUpdateMenuPanel(vm)
                         TvSettingsSubZone.SYSTEM -> SystemInfoSubZone(settingsSlice.deviceCodecSummary, vm)
                     }
                 }

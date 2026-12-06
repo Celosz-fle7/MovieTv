@@ -5,6 +5,9 @@ import com.nobuzero.stream.core.zone.ZoneIds
 import com.nobuzero.stream.core.zone.ZoneLoadState
 import com.nobuzero.stream.core.zone.ZoneManager
 import com.nobuzero.stream.core.zone.ZoneSupervisor
+import com.nobuzero.stream.data.flixvision.CatalogFilterQuery
+import com.nobuzero.stream.data.flixvision.MediaFilterType
+import com.nobuzero.stream.data.flixvision.SortByOption
 import com.nobuzero.stream.domain.CatalogCategory
 import com.nobuzero.stream.domain.MaturityFilter
 import com.nobuzero.stream.domain.Media
@@ -29,6 +32,8 @@ data class SearchZoneSlice(
 
 /**
  * Isolated controller for Discover, Movies, Series, Search, and My List grid zones.
+ * Manages active FlixVision sub-provider (18 networks), Type (Movies/Series),
+ * Genre, Year, Sort By (Popularity / Release Date), and multi-page pagination.
  */
 class CatalogZoneController(
     private val scope: CoroutineScope,
@@ -45,6 +50,9 @@ class CatalogZoneController(
 
     private val _series = MutableStateFlow(RailZoneSlice<Media>())
     val series: StateFlow<RailZoneSlice<Media>> = _series.asStateFlow()
+
+    private val _filter = MutableStateFlow(CatalogFilterQuery())
+    val filter: StateFlow<CatalogFilterQuery> = _filter.asStateFlow()
 
     private val _search = MutableStateFlow(SearchZoneSlice())
     val search: StateFlow<SearchZoneSlice> = _search.asStateFlow()
@@ -77,24 +85,88 @@ class CatalogZoneController(
         maxMaturityRating = maxRating
     }
 
-    fun loadCategory(category: CatalogCategory, cursor: String? = null) {
-        val (zoneId, flow) = when (category) {
-            CatalogCategory.DISCOVER -> ZoneIds.TAB_DISCOVER to _discover
-            CatalogCategory.MOVIES -> ZoneIds.TAB_MOVIES to _movies
-            CatalogCategory.SERIES -> ZoneIds.TAB_SERIES to _series
+    fun selectSubProvider(
+        networkId: String,
+        category: CatalogCategory = CatalogCategory.DISCOVER,
+        mediaType: MediaFilterType = _filter.value.mediaType
+    ) {
+        val updated = _filter.value.copy(
+            networkId = networkId,
+            mediaType = mediaType,
+            genreId = null,
+            year = null,
+            sortBy = SortByOption.POPULARITY,
+            page = 1
+        )
+        _filter.value = updated
+        loadCategory(category, updated.toCursor(), append = false)
+    }
+
+    fun updateFilter(category: CatalogCategory, transform: (CatalogFilterQuery) -> CatalogFilterQuery) {
+        val next = transform(_filter.value).copy(page = 1)
+        _filter.value = next
+        loadCategory(category, next.toCursor(), append = false)
+    }
+
+    fun loadNextPage(category: CatalogCategory) {
+        val flow = flowFor(category)
+        val nextCursor = flow.value.nextCursor ?: return
+        loadCategory(category, nextCursor, append = true)
+    }
+
+    fun loadCategory(category: CatalogCategory, cursor: String? = null, append: Boolean = false) {
+        val defaultType = when (category) {
+            CatalogCategory.MOVIES -> MediaFilterType.MOVIES
+            CatalogCategory.SERIES -> MediaFilterType.SERIES
+            CatalogCategory.DISCOVER -> _filter.value.mediaType
         }
+        val effectiveFilter = if (cursor != null) {
+            CatalogFilterQuery.parse(cursor, defaultType).also { parsed ->
+                if (!append) _filter.value = parsed
+            }
+        } else {
+            val base = _filter.value.copy(mediaType = defaultType, page = 1)
+            _filter.value = base
+            base
+        }
+        val effectiveCursor = effectiveFilter.toCursor()
+        val zoneId = zoneIdFor(category)
+        val flow = flowFor(category)
+
         supervisor.launchZone(
             zoneId = zoneId,
-            onLoading = { flow.update { it.copy(state = ZoneUiState.Loading) } },
-            onSuccess = {
-                val page = repository.getCatalog(category, cursor)
-                val filtered = MaturityFilter.filterMedia(page.items, kidsModeActive, maxMaturityRating)
-                val z = if (filtered.isEmpty()) ZoneUiState.Empty else ZoneUiState.Content(filtered.size)
-                zoneManager.setLoadState(zoneId, if (filtered.isEmpty()) ZoneLoadState.Empty else ZoneLoadState.Content(filtered.size))
-                flow.value = RailZoneSlice(z, filtered)
+            onLoading = {
+                if (!append) flow.update { it.copy(state = ZoneUiState.Loading) }
             },
-            onError = { msg -> flow.update { it.copy(state = ZoneUiState.Error(msg)) } }
+            onSuccess = {
+                val page = repository.getCatalog(category, effectiveCursor)
+                val filtered = MaturityFilter.filterMedia(page.items, kidsModeActive, maxMaturityRating)
+                val merged = if (append) (flow.value.items + filtered).distinctBy { it.id } else filtered
+                val z = if (merged.isEmpty()) ZoneUiState.Empty else ZoneUiState.Content(merged.size)
+                zoneManager.setLoadState(zoneId, if (merged.isEmpty()) ZoneLoadState.Empty else ZoneLoadState.Content(merged.size))
+                flow.value = RailZoneSlice(
+                    state = z,
+                    items = merged,
+                    nextCursor = page.nextCursor,
+                    hasMore = page.hasMore
+                )
+            },
+            onError = { msg ->
+                if (!append) flow.update { it.copy(state = ZoneUiState.Error(msg)) }
+            }
         )
+    }
+
+    private fun zoneIdFor(category: CatalogCategory): ZoneId = when (category) {
+        CatalogCategory.DISCOVER -> ZoneIds.TAB_DISCOVER
+        CatalogCategory.MOVIES -> ZoneIds.TAB_MOVIES
+        CatalogCategory.SERIES -> ZoneIds.TAB_SERIES
+    }
+
+    private fun flowFor(category: CatalogCategory): MutableStateFlow<RailZoneSlice<Media>> = when (category) {
+        CatalogCategory.DISCOVER -> _discover
+        CatalogCategory.MOVIES -> _movies
+        CatalogCategory.SERIES -> _series
     }
 
     fun onSearchQueryChanged(query: String) {
@@ -138,9 +210,9 @@ class CatalogZoneController(
 
     fun retry(zoneId: ZoneId) {
         when (zoneId) {
-            ZoneIds.TAB_DISCOVER -> loadCategory(CatalogCategory.DISCOVER)
-            ZoneIds.TAB_MOVIES -> loadCategory(CatalogCategory.MOVIES)
-            ZoneIds.TAB_SERIES -> loadCategory(CatalogCategory.SERIES)
+            ZoneIds.TAB_DISCOVER -> loadCategory(CatalogCategory.DISCOVER, _filter.value.copy(page = 1).toCursor())
+            ZoneIds.TAB_MOVIES -> loadCategory(CatalogCategory.MOVIES, _filter.value.copy(mediaType = MediaFilterType.MOVIES, page = 1).toCursor())
+            ZoneIds.TAB_SERIES -> loadCategory(CatalogCategory.SERIES, _filter.value.copy(mediaType = MediaFilterType.SERIES, page = 1).toCursor())
             ZoneIds.TAB_SEARCH -> onSearchQueryChanged(_search.value.query)
         }
     }

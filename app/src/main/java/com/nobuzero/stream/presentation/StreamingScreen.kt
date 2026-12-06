@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nobuzero.stream.features.common.UpdatePopupDialog
 import com.nobuzero.stream.features.mobile.detail.MobileDetailZone
 import com.nobuzero.stream.features.mobile.home.MobileHomeZone
 import com.nobuzero.stream.features.mobile.player.MobilePlayerZone
@@ -32,6 +33,11 @@ fun StreamingScreen(
     val detailSlice by viewModel.detailController.slice.collectAsStateWithLifecycle()
     val playerSlice by viewModel.playerControllerZone.slice.collectAsStateWithLifecycle()
     val playerState by playerController.runtimeState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.checkAppUpdate(openPopupIfUpToDate = false)
+    }
 
     LaunchedEffect(playerSlice.streamSource, playerSlice.resumePositionMs) {
         playerSlice.streamSource?.let {
@@ -75,6 +81,10 @@ fun StreamingScreen(
                 title = { Text("Application message") },
                 text = { Text(shell.error.orEmpty()) }
             )
+        }
+
+        if (updateState.popupVisible) {
+            UpdatePopupDialog(state = updateState, vm = viewModel)
         }
     }
 }
