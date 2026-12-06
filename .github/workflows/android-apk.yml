@@ -52,8 +52,8 @@ jobs:
           OTA_KEYSTORE_B64: ${{ secrets.OTA_KEYSTORE_B64 }}
         run: |
           if [ -n "$OTA_KEYSTORE_B64" ]; then
-            mkdir -p "$HOME/.android"
-            echo "$OTA_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "$OTA_KEYSTORE_B64" | base64 -d > app/ota-debug.keystore
+            keytool -list -keystore app/ota-debug.keystore -storepass android | grep -E "Alias|SHA256"
           fi
 
       - name: Run JVM unit tests & Android Lint

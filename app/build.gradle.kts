@@ -12,12 +12,24 @@ android {
         applicationId = "com.nobuzero.stream"
         minSdk = 23
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0.9"
+        versionCode = 11
+        versionName = "1.0.10"
         buildConfigField("String", "REMOTE_CONFIG_URL", "\"\"")
         buildConfigField("String", "APP_USER_AGENT", "\"NOBUZERO-STREAM/1.0\"")
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            val otaKeystore = file("ota-debug.keystore")
+            if (otaKeystore.exists()) {
+                storeFile = otaKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
 
