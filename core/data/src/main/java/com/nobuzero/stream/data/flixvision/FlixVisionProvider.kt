@@ -44,6 +44,7 @@ class FlixVisionProvider(
     override val providerId: String = "flixvision"
 
     private val cooldownUntilMs = ConcurrentHashMap<String, Long>()
+    private val detailMetaCache = ConcurrentHashMap<String, Pair<String?, String?>>()
 
     override suspend fun getHome(): HomeContent = withContext(Dispatchers.IO) {
         coroutineScope {
@@ -173,6 +174,9 @@ class FlixVisionProvider(
     override suspend fun getDetail(mediaId: String): MediaDetail = withContext(Dispatchers.IO) {
         val (kind, rawId) = parseMediaId(mediaId)
         val detailJson = fetchTmdbDetailJson(kind, rawId)
+        val imdbId = detailJson.optJSONObject("external_ids")?.optString("imdb_id")?.takeIf { it.startsWith("tt") }
+        val origLang = detailJson.optString("original_language").takeIf { it.isNotBlank() }
+        detailMetaCache["$kind:$rawId"] = imdbId to origLang
         val media = parseTmdbMediaItem(detailJson, forcedType = if (kind == "movie") "movie" else "series")
 
         val genres = mutableListOf<String>()
@@ -202,19 +206,26 @@ class FlixVisionProvider(
         val (kind, tmdbId) = parseMediaId(mediaId)
         val (seasonNum, episodeNum) = parseEpisodeCoords(episodeId)
 
-        val detailJson = runCatching { fetchTmdbDetailJson(kind, tmdbId) }.getOrNull()
-        val imdbId = detailJson?.optJSONObject("external_ids")?.optString("imdb_id")?.takeIf { it.startsWith("tt") }
-
         coroutineScope {
-            val subsDeferred = async {
-                if (imdbId != null) fetchStremioSubtitles(kind, imdbId, seasonNum, episodeNum) else emptyList()
+            val metaDeferred = async {
+                detailMetaCache["$kind:$tmdbId"] ?: runCatching {
+                    val detailJson = fetchTmdbDetailJson(kind, tmdbId)
+                    val imdb = detailJson.optJSONObject("external_ids")?.optString("imdb_id")?.takeIf { it.startsWith("tt") }
+                    val orig = detailJson.optString("original_language").takeIf { it.isNotBlank() }
+                    (imdb to orig).also { detailMetaCache["$kind:$tmdbId"] = it }
+                }.getOrDefault(null to null)
             }
             val raceDeferred = async {
                 probeProvidersParallel(kind, tmdbId, seasonNum, episodeNum)
             }
 
-            val subtitles = subsDeferred.await()
+            val (imdbId, origLang) = metaDeferred.await()
+            val subsDeferred = async {
+                if (imdbId != null) fetchStremioSubtitles(kind, imdbId, seasonNum, episodeNum, origLang) else emptyList()
+            }
+
             val candidates = raceDeferred.await()
+            val subtitles = subsDeferred.await()
 
             val healthy = candidates.filter { it.directOrEmbedUrl != null }
             val ordered = healthy.ifEmpty { candidates }
@@ -283,7 +294,7 @@ class FlixVisionProvider(
                     val (code, body) = httpGetRaw(
                         url = c.url,
                         headers = mapOf("User-Agent" to WEB_USER_AGENT),
-                        timeoutMs = 4_000
+                        timeoutMs = 2_000
                     )
                     val latency = (System.currentTimeMillis() - start).toInt().coerceAtLeast(1)
                     if (code in 200..299) {
@@ -321,7 +332,6 @@ class FlixVisionProvider(
                 ProbeCandidate("autoembed", "AutoEmbed", "https://player.autoembed.me/embed/tv/$tmdbId/$season/$episode"),
                 ProbeCandidate("vidsrc_me", "VidSrc.me", "https://vidsrc.me/embed/tv?tmdb=$tmdbId&season=$season&episode=$episode"),
                 ProbeCandidate("vidsrc_to", "VidSrc.to", "https://vidsrc.to/embed/tv/$tmdbId/$season/$episode"),
-                ProbeCandidate("uflix", "UFlix", "https://uflix.cc/sPlayer?serieid=$tmdbId&season=$season&episode=$episode"),
                 ProbeCandidate("smashy", "SmashyStream", "https://embed.smashystream.com/playere.php?tmdb=$tmdbId&season=$season&episode=$episode")
             )
         } else {
@@ -329,7 +339,6 @@ class FlixVisionProvider(
                 ProbeCandidate("autoembed", "AutoEmbed", "https://player.autoembed.me/embed/movie/$tmdbId"),
                 ProbeCandidate("vidsrc_me", "VidSrc.me", "https://vidsrc.me/embed/movie?tmdb=$tmdbId"),
                 ProbeCandidate("vidsrc_to", "VidSrc.to", "https://vidsrc.to/embed/movie/$tmdbId"),
-                ProbeCandidate("uflix", "UFlix", "https://uflix.cc/mPlayer?movieid=$tmdbId"),
                 ProbeCandidate("smashy", "SmashyStream", "https://embed.smashystream.com/playere.php?tmdb=$tmdbId")
             )
         }
@@ -351,36 +360,37 @@ class FlixVisionProvider(
         kind: String,
         imdbId: String,
         season: Int,
-        episode: Int
+        episode: Int,
+        originalLanguage: String?
     ): List<SubtitleTrack> = runCatching {
         val url = if (kind == "tv") {
             "https://opensubtitles-v3.strem.io/subtitles/series/$imdbId:$season:$episode.json"
         } else {
             "https://opensubtitles-v3.strem.io/subtitles/movie/$imdbId.json"
         }
-        val (code, body) = httpGetRaw(url, mapOf("User-Agent" to WEB_USER_AGENT), timeoutMs = 6_000)
+        val (code, body) = httpGetRaw(url, mapOf("User-Agent" to WEB_USER_AGENT), timeoutMs = 4_000)
         if (code != 200) return emptyList()
         val arr = JSONObject(body).optJSONArray("subtitles") ?: return emptyList()
-        val result = mutableListOf<SubtitleTrack>()
+        val origNorm = originalLanguage?.trim()?.lowercase()?.take(2)
+        val origAliases = iso2ToStremioCodes(origNorm)
+
+        val result = mutableListOf<Pair<Int, SubtitleTrack>>()
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
-            val lang = obj.optString("lang").lowercase()
-            if (lang !in listOf("ind", "id", "msa", "may", "eng", "en")) continue
+            val rawLang = obj.optString("lang").lowercase().trim()
             val subUrl = obj.optString("url")
             if (subUrl.isBlank()) continue
-            val normLang = when (lang) {
-                "ind", "id" -> "id"
-                "msa", "may" -> "ms"
-                else -> "en"
+
+            val (priority, normLang, labelPrefix) = when {
+                rawLang in listOf("ind", "id", "in") -> Triple(0, "id", "Indonesia")
+                origNorm != null && (rawLang == origNorm || rawLang in origAliases) ->
+                    Triple(1, origNorm, "Original (${origNorm.uppercase()})")
+                rawLang in listOf("eng", "en") -> Triple(2, "en", "English")
+                else -> continue
             }
-            val labelPrefix = when (normLang) {
-                "id" -> "Indonesia"
-                "ms" -> "Melayu"
-                else -> "English"
-            }
-            val fileName = obj.optString("subtitleFileName").take(28)
+            val fileName = obj.optString("subtitleFileName").take(26)
             val label = if (fileName.isNotBlank()) "$labelPrefix ($fileName)" else labelPrefix
-            result += SubtitleTrack(
+            result += priority to SubtitleTrack(
                 id = obj.optString("id", "sub_$i"),
                 label = label,
                 languageCode = normLang,
@@ -388,14 +398,21 @@ class FlixVisionProvider(
                 mimeType = "application/x-subrip"
             )
         }
-        result.sortedBy {
-            when (it.languageCode) {
-                "id" -> 0
-                "ms" -> 1
-                else -> 2
-            }
-        }.take(12)
+        result.sortedBy { it.first }.map { it.second }.take(12)
     }.getOrDefault(emptyList())
+
+    private fun iso2ToStremioCodes(iso2: String?): Set<String> = when (iso2) {
+        "en" -> setOf("eng", "en")
+        "ko" -> setOf("kor", "ko")
+        "ja" -> setOf("jpn", "ja")
+        "zh" -> setOf("chi", "zho", "zh")
+        "es" -> setOf("spa", "es")
+        "fr" -> setOf("fre", "fra", "fr")
+        "de" -> setOf("ger", "deu", "de")
+        "th" -> setOf("tha", "th")
+        "id" -> setOf("ind", "id", "in")
+        else -> emptySet()
+    }
 
     private fun fetchTmdbList(
         path: String,

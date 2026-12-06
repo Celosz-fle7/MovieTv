@@ -12,13 +12,18 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayInputStream
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
 data class ExtractedStream(
@@ -28,33 +33,81 @@ data class ExtractedStream(
 )
 
 /**
- * Headless WebView network sniffer that resolves HTML embed players (AutoEmbed, VidSrc, SmashyStream, etc.)
- * into real playable `.m3u8` / `.mp4` / `.mpd` stream URLs + exact Referer/Origin/User-Agent headers
- * for Media3 ExoPlayer. Runs one offscreen WebView at a time so 1 GB RAM TV boxes stay OOM-safe.
+ * Fast-race headless WebView network sniffer that resolves HTML embed players into real
+ * playable `.m3u8` / `.mp4` / `.mpd` stream URLs + exact Referer/Origin/User-Agent headers.
+ * Races up to 2 candidates in parallel (first valid stream wins immediately, loser cancelled)
+ * and caches resolved URLs for 4 minutes for instant replay/resume.
  */
 class WebViewStreamExtractor(private val context: Context) {
 
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val cache = ConcurrentHashMap<String, Pair<Long, ExtractedStream>>()
 
     suspend fun extractFromCandidates(
         candidates: List<String>,
-        timeoutPerCandidateMs: Long = 7_500L
+        timeoutPerWaveMs: Long = 6_000L
     ): ExtractedStream? {
-        for (embedUrl in candidates) {
-            if (isDirectMediaUrl(embedUrl)) {
+        if (candidates.isEmpty()) return null
+        val cacheKey = candidates.first()
+        val now = System.currentTimeMillis()
+        cache[cacheKey]?.let { (expiresAt, cachedStream) ->
+            if (now < expiresAt) return cachedStream else cache.remove(cacheKey)
+        }
+
+        for (direct in candidates) {
+            if (isDirectMediaUrl(direct)) {
                 return ExtractedStream(
-                    url = embedUrl,
-                    mimeType = inferMimeType(embedUrl),
+                    url = direct,
+                    mimeType = inferMimeType(direct),
                     headers = mapOf("User-Agent" to MOBILE_CHROME_UA)
                 )
             }
-            val result = withTimeoutOrNull(timeoutPerCandidateMs) {
-                extractSingle(embedUrl)
+        }
+
+        // Wave 1: 2-way parallel race for instant first-valid-win
+        val firstWave = candidates.take(2)
+        val wave1Result = raceWave(firstWave, timeoutPerWaveMs)
+        if (wave1Result != null) {
+            cache[cacheKey] = (System.currentTimeMillis() + CACHE_TTL_MS) to wave1Result
+            return wave1Result
+        }
+
+        // Wave 2: fallback remaining candidates
+        val remaining = candidates.drop(2)
+        if (remaining.isNotEmpty()) {
+            val wave2Result = raceWave(remaining.take(2), timeoutPerWaveMs)
+            if (wave2Result != null) {
+                cache[cacheKey] = (System.currentTimeMillis() + CACHE_TTL_MS) to wave2Result
+                return wave2Result
             }
-            if (result != null) return result
         }
         return null
+    }
+
+    private suspend fun raceWave(
+        urls: List<String>,
+        timeoutMs: Long
+    ): ExtractedStream? = withTimeoutOrNull(timeoutMs) {
+        coroutineScope {
+            val winner = CompletableDeferred<ExtractedStream?>()
+            val pending = AtomicInteger(urls.size)
+            val jobs = urls.map { url ->
+                launch {
+                    val res = runCatching { extractSingle(url) }.getOrNull()
+                    if (res != null) {
+                        winner.complete(res)
+                    } else if (pending.decrementAndGet() == 0) {
+                        winner.complete(null)
+                    }
+                }
+            }
+            try {
+                winner.await()
+            } finally {
+                jobs.forEach { it.cancel() }
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -84,6 +137,8 @@ class WebViewStreamExtractor(private val context: Context) {
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 databaseEnabled = true
+                loadsImagesAutomatically = false
+                blockNetworkImage = true
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                 useWideViewPort = true
@@ -164,7 +219,7 @@ class WebViewStreamExtractor(private val context: Context) {
                           });
                         })();
                     """.trimIndent()
-                    listOf(250L, 1_100L, 2_400L).forEach { delayMs ->
+                    listOf(150L, 800L, 1_800L).forEach { delayMs ->
                         mainHandler.postDelayed({
                             if (!finished.get()) {
                                 runCatching { view?.evaluateJavascript(clickJs, null) }
@@ -237,6 +292,7 @@ class WebViewStreamExtractor(private val context: Context) {
     }
 
     companion object {
+        private const val CACHE_TTL_MS = 4 * 60_000L
         private const val MOBILE_CHROME_UA =
             "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
