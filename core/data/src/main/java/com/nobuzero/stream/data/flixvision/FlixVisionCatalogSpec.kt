@@ -1,8 +1,8 @@
 package com.nobuzero.stream.data.flixvision
 
 /**
- * Authentic FlixVision (com.netflix.sv1 v9.6.0) catalog taxonomy:
- * 18 sub-providers (Networks), Media Types (Series / Movies),
+ * Indonesia-first FlixVision (`com.netflix.sv1` v9.6.0) catalog taxonomy:
+ * 18 sub-providers (region=ID / watch_region=ID prioritized), Media Types (Series / Movies),
  * Genre lists, Year filters, and Sort By options.
  */
 data class SubProviderSpec(
@@ -99,8 +99,17 @@ object FlixVisionCatalogSpec {
             shortBadge = "N",
             brandColorHex = 0xFFE50914,
             logoUrl = "$TMDB_IMG_W300/wwemzKWzjKYJFfCeiB57q3r4Bcm.png",
-            tvParams = mapOf("with_networks" to "213"),
-            movieParams = mapOf("with_watch_providers" to "8", "watch_region" to "US")
+            tvParams = mapOf("with_watch_providers" to "8", "watch_region" to "ID"),
+            movieParams = mapOf("with_watch_providers" to "8", "watch_region" to "ID")
+        ),
+        SubProviderSpec(
+            id = "indonesia",
+            name = "Indonesia",
+            shortBadge = "ID",
+            brandColorHex = 0xFFDC2626,
+            logoUrl = null,
+            tvParams = mapOf("with_original_language" to "id"),
+            movieParams = mapOf("with_original_language" to "id")
         ),
         SubProviderSpec(
             id = "disney",
@@ -117,8 +126,26 @@ object FlixVisionCatalogSpec {
             shortBadge = "PV",
             brandColorHex = 0xFF00A8E1,
             logoUrl = "$TMDB_IMG_W300/w7HfLNm9CWwRmAMU58udl2L7We7.png",
-            tvParams = mapOf("with_networks" to "1024"),
-            movieParams = mapOf("with_watch_providers" to "9", "watch_region" to "US")
+            tvParams = mapOf("with_watch_providers" to "119", "watch_region" to "ID"),
+            movieParams = mapOf("with_watch_providers" to "119", "watch_region" to "ID")
+        ),
+        SubProviderSpec(
+            id = "vidio",
+            name = "Vidio",
+            shortBadge = "VD",
+            brandColorHex = 0xFFE11D48,
+            logoUrl = "$TMDB_IMG_W300/yEa5cB4KpN4LkiuNhbtsnUR6PX5.png",
+            tvParams = mapOf("with_watch_providers" to "489", "watch_region" to "ID"),
+            movieParams = mapOf("with_watch_providers" to "489", "watch_region" to "ID")
+        ),
+        SubProviderSpec(
+            id = "viu",
+            name = "Viu",
+            shortBadge = "VIU",
+            brandColorHex = 0xFFF59E0B,
+            logoUrl = "$TMDB_IMG_W300/nBpJSaPMp3Ivg5Ny13ZU182D9w6.png",
+            tvParams = mapOf("with_watch_providers" to "158", "watch_region" to "ID"),
+            movieParams = mapOf("with_watch_providers" to "158", "watch_region" to "ID")
         ),
         SubProviderSpec(
             id = "kdrama",
@@ -135,8 +162,8 @@ object FlixVisionCatalogSpec {
             shortBadge = "TV+",
             brandColorHex = 0xFF2C2C2E,
             logoUrl = "$TMDB_IMG_W300/bngHRFi794mnMq34gfVcm9nDxN1.png",
-            tvParams = mapOf("with_networks" to "2552"),
-            movieParams = mapOf("with_watch_providers" to "350", "watch_region" to "US")
+            tvParams = mapOf("with_watch_providers" to "350", "watch_region" to "ID"),
+            movieParams = mapOf("with_watch_providers" to "350", "watch_region" to "ID")
         ),
         SubProviderSpec(
             id = "paramount",
@@ -173,15 +200,6 @@ object FlixVisionCatalogSpec {
             logoUrl = "$TMDB_IMG_W300/qx3Y9LCaK4mq1ykFuDIfjshlo3U.png",
             tvParams = mapOf("with_networks" to "318"),
             movieParams = mapOf("with_watch_providers" to "43", "watch_region" to "US")
-        ),
-        SubProviderSpec(
-            id = "bollywood",
-            name = "Bollywood",
-            shortBadge = "IN",
-            brandColorHex = 0xFFFF6D00,
-            logoUrl = null,
-            tvParams = mapOf("with_original_language" to "hi"),
-            movieParams = mapOf("with_original_language" to "hi")
         ),
         SubProviderSpec(
             id = "abc",
@@ -229,31 +247,13 @@ object FlixVisionCatalogSpec {
             movieParams = mapOf("with_companies" to "420")
         ),
         SubProviderSpec(
-            id = "bet",
-            name = "BET+",
-            shortBadge = "BET+",
-            brandColorHex = 0xFF1F2937,
-            logoUrl = "$TMDB_IMG_W300/oYes66rm30oK3WjbwWeU0QaE9Cq.png",
-            tvParams = mapOf("with_networks" to "3343"),
-            movieParams = emptyMap()
-        ),
-        SubProviderSpec(
-            id = "britbox",
-            name = "BritBox",
-            shortBadge = "BRIT",
-            brandColorHex = 0xFF0369A1,
-            logoUrl = "$TMDB_IMG_W300/eZeWGG6DDIi4Kmu1z9RfTeZtqZX.png",
-            tvParams = mapOf("with_watch_providers" to "151", "watch_region" to "US"),
-            movieParams = mapOf("with_watch_providers" to "151", "watch_region" to "US")
-        ),
-        SubProviderSpec(
             id = "all",
             name = "All Networks",
             shortBadge = "ALL",
             brandColorHex = 0xFF334155,
             logoUrl = null,
-            tvParams = emptyMap(),
-            movieParams = emptyMap()
+            tvParams = mapOf("watch_region" to "ID"),
+            movieParams = mapOf("watch_region" to "ID")
         )
     )
 

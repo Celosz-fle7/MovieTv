@@ -88,6 +88,15 @@ class PlayerController(
     private var currentCandidateIdx: Int = 0
     private var latestTracks: Tracks = Tracks.EMPTY
     private var exoPlayerInstance: ExoPlayer? = null
+    private var preferredSubtitleLang: String = "id"
+    private var preferredAudioLang: String = "id"
+    private var autoSubtitleApplied: Boolean = false
+    private var autoAudioApplied: Boolean = false
+
+    fun updatePreferredLanguages(subtitleLang: String, audioLang: String) {
+        preferredSubtitleLang = subtitleLang.trim().lowercase(Locale.ROOT).ifBlank { "id" }
+        preferredAudioLang = audioLang.trim().lowercase(Locale.ROOT).ifBlank { "id" }
+    }
 
     val player: ExoPlayer
         get() = exoPlayerInstance ?: createPlayer().also { exoPlayerInstance = it }
@@ -158,6 +167,8 @@ class PlayerController(
         activeSource = source
         candidateUrls = source.allCandidateUrls()
         currentCandidateIdx = 0
+        autoSubtitleApplied = false
+        autoAudioApplied = false
         val primaryUrl = candidateUrls.firstOrNull() ?: return
         playCandidate(source, primaryUrl, startPositionMs)
     }
@@ -275,6 +286,7 @@ class PlayerController(
     }
 
     fun selectSubtitle(optionId: String) {
+        autoSubtitleApplied = true
         val builder = trackSelector.buildUponParameters()
         if (optionId == PlayerRuntimeState.OFF_ID) {
             builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -291,6 +303,7 @@ class PlayerController(
     }
 
     fun selectAudio(optionId: String) {
+        autoAudioApplied = true
         val builder = trackSelector.buildUponParameters()
         if (optionId == PlayerRuntimeState.AUTO_ID) {
             builder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
@@ -401,6 +414,31 @@ class PlayerController(
                 subtitleOptions = subtitles,
                 audioOptions = finalAudios
             )
+        }
+
+        if (!autoSubtitleApplied && subtitles.size > 1) {
+            val subMatch = subtitles.drop(1).firstOrNull { matchesLanguage(it.languageCode, it.label, preferredSubtitleLang) }
+                ?: subtitles.drop(1).firstOrNull()
+            if (subMatch != null) {
+                selectSubtitle(subMatch.id)
+            }
+        }
+        if (!autoAudioApplied && audios.isNotEmpty()) {
+            val audioMatch = audios.firstOrNull { matchesLanguage(it.languageCode, it.label, preferredAudioLang) }
+            if (audioMatch != null) {
+                selectAudio(audioMatch.id)
+            }
+        }
+    }
+
+    private fun matchesLanguage(code: String?, label: String, preferred: String): Boolean {
+        val c = code?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val l = label.trim().lowercase(Locale.ROOT)
+        return when (preferred) {
+            "id", "ind", "in" -> c in setOf("id", "ind", "in") || l.contains("indonesia")
+            "ms", "msa", "may" -> c in setOf("ms", "msa", "may") || l.contains("malay") || l.contains("melayu")
+            "en", "eng" -> c in setOf("en", "eng") || l.contains("english")
+            else -> c == preferred || l.contains(preferred)
         }
     }
 }

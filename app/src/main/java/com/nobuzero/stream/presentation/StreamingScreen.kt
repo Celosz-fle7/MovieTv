@@ -34,6 +34,17 @@ fun StreamingScreen(
     val playerSlice by viewModel.playerControllerZone.slice.collectAsStateWithLifecycle()
     val playerState by playerController.runtimeState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val settingsSlice by viewModel.settingsController.slice.collectAsStateWithLifecycle()
+
+    LaunchedEffect(
+        settingsSlice.settings.defaultSubtitleLanguage,
+        settingsSlice.settings.defaultAudioLanguage
+    ) {
+        playerController.updatePreferredLanguages(
+            subtitleLang = settingsSlice.settings.defaultSubtitleLanguage,
+            audioLang = settingsSlice.settings.defaultAudioLanguage
+        )
+    }
 
     LaunchedEffect(Unit) {
         viewModel.checkAppUpdate(openPopupIfUpToDate = false)

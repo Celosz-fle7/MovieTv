@@ -55,7 +55,7 @@ class LocalProfileAndSettingsStore(context: Context) : ProfileRepository, AppPre
         subtitleSize = runCatching {
             SubtitleSize.valueOf(prefs.getString("sub_size", SubtitleSize.MEDIUM.name)!!)
         }.getOrDefault(SubtitleSize.MEDIUM),
-        defaultAudioLanguage = prefs.getString("audio_lang", "en") ?: "en",
+        defaultAudioLanguage = prefs.getString("audio_lang", "id") ?: "id",
         audioPassthrough = prefs.getBoolean("audio_passthrough", false),
         activeProviderId = prefs.getString("active_provider_id", "flixvision") ?: "flixvision",
         preferFastestMirror = prefs.getBoolean("prefer_fastest_mirror", true),

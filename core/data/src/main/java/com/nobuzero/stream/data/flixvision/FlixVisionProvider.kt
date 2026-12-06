@@ -37,7 +37,8 @@ class FlixVisionProvider(
     private val tmdbBaseUrl: String = "https://api.themoviedb.org/3",
     private val imageBaseW500: String = "https://image.tmdb.org/t/p/w500",
     private val imageBaseW780: String = "https://image.tmdb.org/t/p/w780",
-    private val defaultLanguage: String = "id-ID"
+    private val defaultLanguage: String = "id-ID",
+    private val defaultRegion: String = "ID"
 ) : StreamingProvider {
 
     override val providerId: String = "flixvision"
@@ -47,15 +48,22 @@ class FlixVisionProvider(
     override suspend fun getHome(): HomeContent = withContext(Dispatchers.IO) {
         coroutineScope {
             val trendingDeferred = async {
-                runCatching { fetchTmdbList("/trending/all/week", mapOf("language" to defaultLanguage), forcedType = null) }
-                    .getOrDefault(PagedResult(emptyList()))
+                runCatching {
+                    fetchTmdbList(
+                        "/trending/all/week",
+                        mapOf("language" to defaultLanguage, "region" to defaultRegion),
+                        forcedType = null
+                    )
+                }.getOrDefault(PagedResult(emptyList()))
             }
-            val netflixDeferred = async {
+            val netflixIdDeferred = async {
                 runCatching {
                     fetchTmdbList(
                         "/discover/tv",
                         mapOf(
-                            "with_networks" to "213",
+                            "with_watch_providers" to "8",
+                            "watch_region" to defaultRegion,
+                            "region" to defaultRegion,
                             "sort_by" to "popularity.desc",
                             "language" to defaultLanguage,
                             "page" to "1"
@@ -64,22 +72,28 @@ class FlixVisionProvider(
                     )
                 }.getOrDefault(PagedResult(emptyList()))
             }
-            val nowPlayingDeferred = async {
+            val indoPopularDeferred = async {
                 runCatching {
                     fetchTmdbList(
-                        "/movie/now_playing",
-                        mapOf("language" to defaultLanguage, "page" to "1"),
+                        "/discover/movie",
+                        mapOf(
+                            "with_original_language" to "id",
+                            "region" to defaultRegion,
+                            "sort_by" to "popularity.desc",
+                            "language" to defaultLanguage,
+                            "page" to "1"
+                        ),
                         forcedType = "movie"
                     )
                 }.getOrDefault(PagedResult(emptyList()))
             }
 
             val trending = trendingDeferred.await().items
-            val netflix = netflixDeferred.await().items
-            val nowPlaying = nowPlayingDeferred.await().items
+            val netflixId = netflixIdDeferred.await().items
+            val indoMovies = indoPopularDeferred.await().items
 
-            val featured = netflix.firstOrNull() ?: trending.firstOrNull() ?: nowPlaying.firstOrNull()
-            val popular = (netflix + nowPlaying).distinctBy { it.id }.ifEmpty { trending }
+            val featured = netflixId.firstOrNull() ?: indoMovies.firstOrNull() ?: trending.firstOrNull()
+            val popular = (indoMovies.take(8) + netflixId.take(12)).distinctBy { it.id }.ifEmpty { trending }
 
             HomeContent(
                 featured = featured,
@@ -90,13 +104,24 @@ class FlixVisionProvider(
     }
 
     override suspend fun getTrending(): List<Media> = withContext(Dispatchers.IO) {
-        fetchTmdbList("/trending/all/week", mapOf("language" to defaultLanguage, "page" to "1"), forcedType = null).items
+        fetchTmdbList(
+            "/trending/all/week",
+            mapOf("language" to defaultLanguage, "region" to defaultRegion, "page" to "1"),
+            forcedType = null
+        ).items
     }
 
     override suspend fun getPopular(): List<Media> = withContext(Dispatchers.IO) {
         fetchTmdbList(
             "/discover/tv",
-            mapOf("with_networks" to "213", "sort_by" to "popularity.desc", "language" to defaultLanguage, "page" to "1"),
+            mapOf(
+                "with_watch_providers" to "8",
+                "watch_region" to defaultRegion,
+                "region" to defaultRegion,
+                "sort_by" to "popularity.desc",
+                "language" to defaultLanguage,
+                "page" to "1"
+            ),
             forcedType = "series"
         ).items
     }
@@ -124,6 +149,7 @@ class FlixVisionProvider(
             }
             params["sort_by"] = filter.sortBy.toTmdbSortParam(filter.mediaType)
             params["language"] = defaultLanguage
+            params["region"] = defaultRegion
             params["page"] = filter.page.toString()
 
             val result = fetchTmdbList(path, params, forcedType = forcedType)
@@ -136,6 +162,7 @@ class FlixVisionProvider(
         val params = mapOf(
             "query" to query.trim(),
             "language" to defaultLanguage,
+            "region" to defaultRegion,
             "page" to page.toString()
         )
         val res = fetchTmdbList("/search/multi", params, forcedType = null)
@@ -400,7 +427,7 @@ class FlixVisionProvider(
     }
 
     private fun fetchTmdbDetailJson(kind: String, tmdbId: String): JSONObject {
-        val url = "$tmdbBaseUrl/$kind/$tmdbId?api_key=$tmdbApiKey&language=$defaultLanguage&append_to_response=external_ids,recommendations"
+        val url = "$tmdbBaseUrl/$kind/$tmdbId?api_key=$tmdbApiKey&language=$defaultLanguage&region=$defaultRegion&append_to_response=external_ids,recommendations"
         val (code, body) = httpGetRaw(url, mapOf("User-Agent" to OKHTTP_USER_AGENT), timeoutMs = 12_000)
         if (code !in 200..299) {
             throw ProviderHttpException(code, "TMDB detail HTTP $code on /$kind/$tmdbId")

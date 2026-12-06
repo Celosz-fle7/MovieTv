@@ -124,7 +124,7 @@ data class AppSettings(
     val defaultSubtitleLanguage: String = "id",
     val followSystemCaptions: Boolean = true,
     val subtitleSize: SubtitleSize = SubtitleSize.MEDIUM,
-    val defaultAudioLanguage: String = "en",
+    val defaultAudioLanguage: String = "id",
     val audioPassthrough: Boolean = false,
     // 4. Network & mirrors
     val activeProviderId: String = "flixvision",
