@@ -12,6 +12,7 @@ import com.nobuzero.stream.data.ProviderResolver
 import com.nobuzero.stream.data.RemoteConfigDataSource
 import com.nobuzero.stream.data.RestProvider
 import com.nobuzero.stream.data.StreamingRepositoryImpl
+import com.nobuzero.stream.data.WebViewStreamExtractor
 import com.nobuzero.stream.data.flixvision.FlixVisionProvider
 import com.nobuzero.stream.domain.AppPreferencesRepository
 import com.nobuzero.stream.domain.AuthSessionProvider
@@ -43,6 +44,7 @@ class AppContainer(context: Context) {
 
     val localRepository = LocalFrontendRepository(appContext)
     val profileAndSettingsStore = LocalProfileAndSettingsStore(appContext)
+    val webViewStreamExtractor = WebViewStreamExtractor(appContext)
 
     val profileRepository: ProfileRepository = profileAndSettingsStore
     val appPreferencesRepository: AppPreferencesRepository = profileAndSettingsStore
@@ -127,8 +129,17 @@ class AppContainer(context: Context) {
                 }.value
             }
 
-            override suspend fun getStream(id: String, episodeId: String?): StreamSource =
-                activeProvider().resolveStream(id, episodeId)
+            override suspend fun getStream(id: String, episodeId: String?): StreamSource {
+                val initial = activeProvider().resolveStream(id, episodeId)
+                val extracted = webViewStreamExtractor.extractFromCandidates(initial.allCandidateUrls())
+                    ?: throw IllegalStateException("Tidak ada stream video valid yang bisa diputar dari server saat ini.")
+                return initial.copy(
+                    url = extracted.url,
+                    mimeType = extracted.mimeType ?: initial.mimeType,
+                    headers = initial.headers + extracted.headers,
+                    backupUrls = emptyList()
+                )
+            }
         }
     }
 

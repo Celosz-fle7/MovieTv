@@ -230,12 +230,17 @@ class PlayerController(
             )
         }
 
+        val userAgent = source.headers.entries
+            .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+            ?.value
+            ?: "NOBUZERO-STREAM/1.0"
+        val filteredHeaders = source.headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("NOBUZERO-STREAM/1.0")
+            .setUserAgent(userAgent)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
             .setAllowCrossProtocolRedirects(true)
-            .setDefaultRequestProperties(source.headers)
+            .setDefaultRequestProperties(filteredHeaders)
         val dataSourceFactory = DefaultDataSource.Factory(appContext, httpFactory)
         val mediaSource = DefaultMediaSourceFactory(dataSourceFactory).createMediaSource(itemBuilder.build())
 
