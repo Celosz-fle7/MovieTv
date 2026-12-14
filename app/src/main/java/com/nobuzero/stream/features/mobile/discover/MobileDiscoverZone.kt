@@ -21,8 +21,8 @@ import com.nobuzero.stream.domain.CatalogCategory
 import com.nobuzero.stream.domain.Media
 import com.nobuzero.stream.features.common.BoundedMediaGrid
 import com.nobuzero.stream.features.common.FixedZoneRailSkeleton
+import com.nobuzero.stream.features.common.NetworkTabRow
 import com.nobuzero.stream.features.common.SubProviderFilterBar
-import com.nobuzero.stream.features.common.SubProviderLogoRail
 import com.nobuzero.stream.features.common.ZoneReloadFallback
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
@@ -48,18 +48,20 @@ fun MobileDiscoverZone(
         ZoneIds.TAB_SERIES -> CatalogCategory.SERIES
         else -> null
     }
-    val headerTitle = if (catalogCategory != null) {
-        val netName = FlixVisionCatalogSpec.findSubProvider(filter.networkId).name
-        "$netName · ${filter.mediaType.label}"
-    } else {
-        title
-    }
+    val netName = FlixVisionCatalogSpec.findSubProvider(filter.networkId).name
 
     Column(Modifier.fillMaxSize()) {
-        Text(headerTitle, color = tokens.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = tokens.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         if (catalogCategory != null) {
-            Spacer(Modifier.height(10.dp))
-            SubProviderLogoRail(
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "$netName · ${filter.mediaType.label}",
+                color = tokens.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.height(12.dp))
+            NetworkTabRow(
                 selectedNetworkId = filter.networkId,
                 onSelect = { sp ->
                     vm.catalogController.selectSubProvider(
@@ -78,7 +80,7 @@ fun MobileDiscoverZone(
                 }
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val z = slice.state) {
                 ZoneUiState.Loading -> FixedZoneRailSkeleton(cardWidth = 150.dp, cardHeight = 220.dp, count = 2)

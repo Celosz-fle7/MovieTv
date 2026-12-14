@@ -144,6 +144,55 @@ fun SubProviderLogoRail(
 }
 
 /**
+ * Compact text tabs for the 18 FlixVision networks.
+ * Used by the mobile Discover surface instead of the oversized logo rail.
+ */
+@Composable
+fun NetworkTabRow(
+    selectedNetworkId: String?,
+    onSelect: (SubProviderSpec) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = NobuzeroTheme.tokens
+    LazyRow(
+        modifier = modifier.fillMaxWidth().focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        contentPadding = PaddingValues(horizontal = 2.dp)
+    ) {
+        items(FlixVisionCatalogSpec.subProviders, key = { it.id }) { sp ->
+            val selected = selectedNetworkId == sp.id
+            var focused by remember { mutableStateOf(false) }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .onFocusChanged { focused = it.isFocused }
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onSelect(sp) }
+                    .focusable()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = sp.name,
+                    color = if (selected || focused) tokens.textPrimary else tokens.textSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    Modifier
+                        .width(if (selected) 18.dp else 0.dp)
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(if (selected) tokens.primary else Color.Transparent)
+                )
+            }
+        }
+    }
+}
+
+/**
  * Multi-tier filter bar shown after selecting a sub-provider:
  * 1) Type: Series / Movies
  * 2) Sort By: Popularity / Release Date
@@ -245,22 +294,24 @@ private fun FilterChipItem(
         text = label,
         color = if (selected) activeFg else if (focused) tokens.textPrimary else tokens.textSecondary,
         fontSize = 12.sp,
-        fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
+        fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium,
         modifier = Modifier
             .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(if (selected) activeBg else if (focused) tokens.surfaceFocus else tokens.surfaceElevated)
-            .border(
-                width = if (focused || selected) 1.dp else 0.75.dp,
-                color = when {
-                    focused -> tokens.borderFocus
-                    selected -> tokens.primary
-                    else -> tokens.border.copy(alpha = 0.5f)
-                },
-                shape = RoundedCornerShape(20.dp)
+            .then(
+                if (selected || focused) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = if (focused) tokens.borderFocus else tokens.primary,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                } else {
+                    Modifier
+                }
             )
             .clickable(onClick = onClick)
             .focusable()
-            .padding(horizontal = 13.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 5.dp)
     )
 }

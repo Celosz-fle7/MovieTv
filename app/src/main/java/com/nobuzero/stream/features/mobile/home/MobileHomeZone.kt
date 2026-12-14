@@ -2,7 +2,6 @@ package com.nobuzero.stream.features.mobile.home
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
@@ -14,20 +13,22 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.nobuzero.stream.R
 import com.nobuzero.stream.core.zone.ZoneId
 import com.nobuzero.stream.core.zone.ZoneIds
@@ -36,10 +37,10 @@ import com.nobuzero.stream.domain.Media
 import com.nobuzero.stream.domain.NavBarStyle
 import com.nobuzero.stream.domain.RailStyle
 import com.nobuzero.stream.domain.ThemeConfig
+import com.nobuzero.stream.domain.WatchProgress
 import com.nobuzero.stream.features.common.BoundedPosterTile
 import com.nobuzero.stream.features.common.FixedHeroSkeleton
 import com.nobuzero.stream.features.common.FixedZoneRailSkeleton
-import com.nobuzero.stream.features.common.SubProviderLogoRail
 import com.nobuzero.stream.features.common.ZoneReloadFallback
 import com.nobuzero.stream.features.mobile.discover.MobileDiscoverZone
 import com.nobuzero.stream.features.mobile.profile.MobileProfileZone
@@ -91,81 +92,23 @@ fun MobileHomeZone(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = tokens.horizontalPadding)) {
             Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "NOBUZERO",
-                        color = tokens.textPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.2.sp
-                    )
-                    Text(
-                        "STREAM",
-                        color = tokens.primary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        modifier = Modifier
-                            .background(tokens.primary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
-                            .border(0.75.dp, tokens.primary.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                Text(
+                    "NOBUZERO",
+                    color = tokens.textPrimary,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.2.sp
+                )
+                Spacer(Modifier.weight(1f))
+                HomeHeaderAction(R.drawable.ic_nav_search, "Search") {
+                    vm.dispatch(StreamIntent.Navigate(AppDestination.SEARCH))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val updateState by vm.updateState.collectAsStateWithLifecycle()
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(tokens.surfaceElevated)
-                            .border(
-                                0.75.dp,
-                                if (updateState.availableRelease != null) tokens.primary else tokens.border.copy(alpha = 0.5f),
-                                RoundedCornerShape(12.dp)
-                            )
-                            .clickable { vm.dispatch(StreamIntent.CheckAppUpdate(openPopupIfUpToDate = true)) }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            if (updateState.availableRelease != null) "Update!" else "Update",
-                            color = if (updateState.availableRelease != null) tokens.primary else tokens.textSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(tokens.surfaceElevated)
-                            .border(0.75.dp, tokens.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .clickable { vm.dispatch(StreamIntent.Navigate(AppDestination.DISCOVER)) }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            "Networks",
-                            color = tokens.primary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(tokens.surfaceElevated)
-                            .border(0.75.dp, tokens.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .clickable { vm.dispatch(StreamIntent.Navigate(AppDestination.SETTINGS)) }
-                            .padding(9.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_nav_settings),
-                            contentDescription = "Settings",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                Spacer(Modifier.width(4.dp))
+                HomeHeaderAction(R.drawable.ic_nav_settings, "Settings") {
+                    vm.dispatch(StreamIntent.Navigate(AppDestination.SETTINGS))
                 }
             }
 
@@ -196,55 +139,23 @@ private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: A
         verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing),
         contentPadding = PaddingValues(bottom = 20.dp)
     ) {
-        item(key = "mob_pills", contentType = "pills") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    "All" to AppDestination.HOME,
-                    "Movies" to AppDestination.MOVIES,
-                    "Series" to AppDestination.SERIES
-                ).forEach { (label, dest) ->
-                    val isHome = dest == AppDestination.HOME
-                    Text(
-                        label,
-                        color = if (isHome) tokens.onPrimary else tokens.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = if (isHome) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(if (isHome) tokens.primary else tokens.surfaceElevated)
-                            .border(
-                                0.75.dp,
-                                if (isHome) tokens.primary else tokens.border.copy(alpha = 0.45f),
-                                RoundedCornerShape(20.dp)
-                            )
-                            .clickable { vm.dispatch(StreamIntent.Navigate(dest)) }
-                            .padding(horizontal = 16.dp, vertical = 7.dp)
-                    )
-                }
-            }
-        }
-        item(key = "mob_sub_providers", contentType = "sub_providers") {
-            val activeFilter by vm.catalogController.filter.collectAsStateWithLifecycle()
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Streaming Networks",
-                    color = tokens.textPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                SubProviderLogoRail(
-                    selectedNetworkId = activeFilter.networkId,
-                    onSelect = { sp -> vm.dispatch(StreamIntent.SelectSubProvider(sp.id)) }
-                )
-            }
-        }
         item(key = "mob_hero", contentType = "hero") {
             when (val hz = heroSlice.state) {
-                ZoneUiState.Loading -> FixedHeroSkeleton(height = if (theme.heroStyle == HeroStyle.BACKDROP) 200.dp else 150.dp)
+                ZoneUiState.Loading -> FixedHeroSkeleton(height = if (theme.heroStyle == HeroStyle.COMPACT) 208.dp else 256.dp)
                 ZoneUiState.Empty -> Text("No featured content available", color = tokens.textSecondary)
                 is ZoneUiState.Error -> ZoneReloadFallback(hz.message) { vm.dispatch(StreamIntent.RetryZone(ZoneIds.HOME_HERO)) }
                 is ZoneUiState.Content -> heroSlice.featured?.let { media ->
-                    HeroBanner(media = media, theme = theme, vm = vm)
+                    HeroBanner(
+                        media = media,
+                        theme = theme,
+                        onPlay = {
+                            vm.dispatch(StreamIntent.SelectMedia(media, ZoneIds.HOME_HERO))
+                            vm.dispatch(StreamIntent.RequestPlayback())
+                        },
+                        onDetails = {
+                            vm.dispatch(StreamIntent.SelectMedia(media, ZoneIds.HOME_HERO))
+                        }
+                    )
                 }
             }
         }
@@ -255,7 +166,11 @@ private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: A
         }
         if (theme.showContinueWatching && cwSlice.items.isNotEmpty()) {
             item(key = "mob_cw", contentType = "rail") {
-                MobileRailSection("Continue watching", ZoneIds.HOME_RAIL_CONTINUE_WATCHING, cwSlice.state, cwSlice.items.map { it.media }, theme, vm)
+                ContinueWatchingRail(
+                    items = cwSlice.items,
+                    cardWidth = if (theme.railStyle == RailStyle.THUMBNAIL) 176.dp else 132.dp,
+                    vm = vm
+                )
             }
         }
         if (theme.showPopular) {
@@ -267,17 +182,33 @@ private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: A
 }
 
 @Composable
-private fun HeroBanner(media: Media, theme: ThemeConfig, vm: StreamViewModel) {
+private fun HeroBanner(
+    media: Media,
+    theme: ThemeConfig,
+    onPlay: () -> Unit,
+    onDetails: () -> Unit
+) {
     val tokens = NobuzeroTheme.tokens
     val compact = theme.heroStyle == HeroStyle.COMPACT
-    val shape = RoundedCornerShape(20.dp)
+    val context = LocalContext.current
+    val heroRequest = media.backdropUrl?.takeIf { it.isNotBlank() }?.let { url ->
+        ImageRequest.Builder(context)
+            .data(url)
+            .crossfade(true)
+            .build()
+    }
+    val meta = buildList {
+        media.year?.let { add(it.toString()) }
+        add(media.type.replaceFirstChar { it.uppercase() })
+        media.rating?.let { add("★ %.1f".format(it)) }
+    }.joinToString("   ·   ")
+
     Box(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = if (compact) 156.dp else 210.dp)
-            .clip(shape)
-            .border(0.75.dp, tokens.border.copy(alpha = 0.45f), shape)
-            .clickable { vm.dispatch(StreamIntent.SelectMedia(media, ZoneIds.HOME_HERO)) }
+            .height(if (compact) 208.dp else 256.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onDetails)
     ) {
         Image(
             painter = painterResource(R.drawable.bg_hero_fallback),
@@ -285,33 +216,127 @@ private fun HeroBanner(media: Media, theme: ThemeConfig, vm: StreamViewModel) {
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize()
         )
-        Image(
-            painter = painterResource(R.drawable.bg_hero_scrim),
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier.matchParentSize()
+        if (heroRequest != null) {
+            AsyncImage(
+                model = heroRequest,
+                contentDescription = media.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.5f to tokens.background.copy(alpha = 0.32f),
+                        1f to tokens.background
+                    )
+                )
         )
         Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(if (compact) 14.dp else 20.dp)
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(if (compact) 16.dp else 20.dp)
         ) {
-            Text("FEATURED", color = tokens.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text(
                 media.title,
                 color = tokens.textPrimary,
-                fontSize = if (compact) 20.sp else 24.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                fontSize = if (compact) 22.sp else 27.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (!compact) {
-                Text(media.overview, color = tokens.textSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(meta, color = tokens.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            if (!compact && media.overview.isNotBlank()) {
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    media.overview,
+                    color = tokens.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Image(painter = painterResource(R.drawable.ic_player_play), contentDescription = null, modifier = Modifier.size(14.dp))
-                Text("Explore & Play", color = tokens.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HeroActionButton("Play", filled = true, onClick = onPlay)
+                HeroActionButton("Details", filled = false, onClick = onDetails)
             }
         }
+    }
+}
+
+@Composable
+private fun HeroActionButton(label: String, filled: Boolean, onClick: () -> Unit) {
+    val tokens = NobuzeroTheme.tokens
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (filled) Color.White else Color.White.copy(alpha = 0.16f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+    ) {
+        Text(
+            label,
+            color = if (filled) Color.Black else tokens.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun ContinueWatchingRail(
+    items: List<WatchProgress>,
+    cardWidth: Dp,
+    vm: StreamViewModel
+) {
+    val tokens = NobuzeroTheme.tokens
+    val zoneId = ZoneIds.HOME_RAIL_CONTINUE_WATCHING
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Continue watching", color = tokens.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(items, key = { it.media.id }, contentType = { "mob_cw_card" }) { progress ->
+                val ratio = if (progress.durationMs > 0L) {
+                    (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0.02f, 1f)
+                } else {
+                    null
+                }
+                BoundedPosterTile(
+                    media = progress.media,
+                    zoneId = zoneId,
+                    vm = vm,
+                    cardWidth = cardWidth,
+                    progressRatio = ratio
+                ) {
+                    vm.dispatch(StreamIntent.SelectMedia(progress.media, zoneId))
+                    vm.dispatch(StreamIntent.RequestPlayback(progress.episodeId, progress.positionMs))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeHeaderAction(iconRes: Int, label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(iconRes),
+            contentDescription = label,
+            alpha = 0.9f,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -326,8 +351,8 @@ private fun MobileRailSection(
 ) {
     val tokens = NobuzeroTheme.tokens
     val cardWidth = if (theme.railStyle == RailStyle.THUMBNAIL) 176.dp else 132.dp
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, color = tokens.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, color = tokens.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         when (zoneState) {
             ZoneUiState.Loading -> FixedZoneRailSkeleton(
                 cardWidth = cardWidth,
