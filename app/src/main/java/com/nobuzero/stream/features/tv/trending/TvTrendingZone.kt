@@ -40,7 +40,7 @@ fun TvTrendingZone(vm: StreamViewModel) {
                         zoneId = ZoneIds.HOME_RAIL_TRENDING,
                         vm = vm,
                         cardWidth = 190.dp
-                    ) { vm.dispatch(StreamIntent.SelectMedia(media, ZoneIds.HOME_RAIL_TRENDING)) }
+                    ) { vm.dispatch(StreamIntent.PlayMedia(media, ZoneIds.HOME_RAIL_TRENDING)) }
                 }
             }
         }

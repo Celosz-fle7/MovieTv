@@ -32,13 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Precision
 import com.nobuzero.stream.R
 import com.nobuzero.stream.core.zone.ZoneId
 import com.nobuzero.stream.domain.Media
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
+import com.nobuzero.stream.rendering.AppImageLoader
 import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 /**
@@ -54,6 +53,7 @@ fun BoundedPosterTile(
     modifier: Modifier = Modifier,
     cardWidth: Dp? = null,
     progressRatio: Float? = null,
+    rankBadge: Int? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -65,13 +65,7 @@ fun BoundedPosterTile(
     val tokens = NobuzeroTheme.tokens
     val context = LocalContext.current
     val request = remember(media.posterUrl) {
-        media.posterUrl?.takeIf(String::isNotBlank)?.let { url ->
-            ImageRequest.Builder(context)
-                .data(url)
-                .size(420, 630)
-                .precision(Precision.INEXACT)
-                .build()
-        }
+        AppImageLoader.buildRequest(context, media.posterUrl, 420, 630)
     }
 
     val baseModifier = if (cardWidth != null) modifier.width(cardWidth) else modifier.fillMaxWidth()
@@ -131,6 +125,20 @@ fun BoundedPosterTile(
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxWidth().height(56.dp).align(Alignment.BottomCenter)
             )
+            if (rankBadge != null) {
+                Text(
+                    "#$rankBadge",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .background(Color(0xDD11131A), RoundedCornerShape(5.dp))
+                        .border(1.dp, Color(0xFFE50914), RoundedCornerShape(5.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
             if (tokens.showMaturityBadge) {
                 media.maturityRating?.let { badge ->
                     Text(
@@ -172,7 +180,7 @@ fun BoundedPosterTile(
                 )
             }
         }
-        if (tokens.showCardMeta) {
+        if (tokens.showCardMeta && media.title.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             Text(
                 media.title,
@@ -220,7 +228,7 @@ fun BoundedMediaGrid(
                 zoneId = zoneId,
                 vm = vm,
                 modifier = Modifier.fillMaxWidth()
-            ) { vm.dispatch(StreamIntent.SelectMedia(item, zoneId)) }
+            ) { vm.dispatch(StreamIntent.PlayMedia(item, zoneId)) }
         }
         if (hasMore && onLoadMore != null) {
             item(

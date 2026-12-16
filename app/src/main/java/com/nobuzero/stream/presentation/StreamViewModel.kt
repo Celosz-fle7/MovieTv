@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.nobuzero.stream.data.AppUpdateCheckResult
 import com.nobuzero.stream.data.AppUpdateManager
+import com.nobuzero.stream.data.newtv.NewTvProvider
+import com.nobuzero.stream.data.newtv.NewTvTabType
 import com.nobuzero.stream.core.back.BackManager
 import com.nobuzero.stream.core.cache.NamespacedMemoryCache
 import com.nobuzero.stream.core.decoder.DecoderCapabilityManager
@@ -39,6 +41,7 @@ import kotlinx.coroutines.launch
  */
 class StreamViewModel(
     repository: StreamingRepository,
+    newTvProvider: NewTvProvider? = null,
     libraryRepository: UserLibraryRepository? = null,
     profileRepository: ProfileRepository? = null,
     preferencesRepository: AppPreferencesRepository? = null,
@@ -57,8 +60,8 @@ class StreamViewModel(
     private val _updateState = MutableStateFlow(AppUpdateUiState())
     val updateState: StateFlow<AppUpdateUiState> = _updateState.asStateFlow()
 
-    val homeController = HomeZoneController(viewModelScope, repository, libraryRepository, zoneManager, supervisor)
-    val catalogController = CatalogZoneController(viewModelScope, repository, libraryRepository, zoneManager, supervisor)
+    val homeController = HomeZoneController(viewModelScope, repository, newTvProvider, libraryRepository, zoneManager, supervisor)
+    val catalogController = CatalogZoneController(viewModelScope, repository, newTvProvider, libraryRepository, zoneManager, supervisor)
     val detailController = DetailZoneController(
         repository = repository,
         zoneManager = zoneManager,
@@ -157,6 +160,10 @@ class StreamViewModel(
     fun dispatch(intent: StreamIntent) {
         when (intent) {
             StreamIntent.LoadHome -> homeController.loadAllStaggered()
+            is StreamIntent.SelectHomeOtt -> homeController.selectProvider(intent.ottId)
+            is StreamIntent.SelectHomeTab -> homeController.selectTab(intent.tab)
+            is StreamIntent.SelectDiscoverOtt -> catalogController.selectSubProvider(intent.ottId, CatalogCategory.DISCOVER)
+            is StreamIntent.SelectDiscoverTab -> catalogController.selectDiscoverTab(intent.tab, CatalogCategory.DISCOVER)
             is StreamIntent.RetryZone -> retryZone(intent.zoneId)
             is StreamIntent.Navigate -> navigateTo(intent.destination)
             is StreamIntent.SelectSubProvider -> {
@@ -169,6 +176,10 @@ class StreamViewModel(
             is StreamIntent.SelectSearchGenre -> catalogController.onGenreChipSelected(intent.genre)
             StreamIntent.ClearRecentSearches -> catalogController.clearRecentSearches()
             is StreamIntent.SelectMedia -> detailController.open(intent.media, intent.sourceZone)
+            is StreamIntent.PlayMedia -> {
+                detailController.open(intent.media, intent.sourceZone)
+                playerControllerZone.requestPlayback(intent.media, intent.episodeId, intent.startPositionMs)
+            }
             is StreamIntent.SelectDetailSeason -> detailController.selectSeason(intent.seasonIndex)
             StreamIntent.CloseDetail, StreamIntent.ClearSelection -> detailController.close()
             StreamIntent.ToggleMyList -> detailController.slice.value.selected?.let(catalogController::toggleMyList)
@@ -312,15 +323,15 @@ class StreamViewModel(
         when (destination) {
             AppDestination.DISCOVER -> catalogController.loadCategory(
                 CatalogCategory.DISCOVER,
-                catalogController.filter.value.copy(page = 1).toCursor()
+                catalogController.filter.value.toCursor()
             )
             AppDestination.MOVIES -> catalogController.loadCategory(
                 CatalogCategory.MOVIES,
-                catalogController.filter.value.copy(mediaType = com.nobuzero.stream.data.flixvision.MediaFilterType.MOVIES, genreId = null, page = 1).toCursor()
+                catalogController.filter.value.copy(tab = NewTvTabType.MOVIES, selectedGenre = null).toCursor()
             )
             AppDestination.SERIES -> catalogController.loadCategory(
                 CatalogCategory.SERIES,
-                catalogController.filter.value.copy(mediaType = com.nobuzero.stream.data.flixvision.MediaFilterType.SERIES, genreId = null, page = 1).toCursor()
+                catalogController.filter.value.copy(tab = NewTvTabType.SERIES, selectedGenre = null).toCursor()
             )
             else -> Unit
         }
@@ -347,6 +358,7 @@ class StreamViewModel(
 
     class Factory(
         private val repository: StreamingRepository,
+        private val newTvProvider: NewTvProvider? = null,
         private val libraryRepository: UserLibraryRepository? = null,
         private val profileRepository: ProfileRepository? = null,
         private val preferencesRepository: AppPreferencesRepository? = null,
@@ -358,7 +370,7 @@ class StreamViewModel(
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = StreamViewModel(
-            repository, libraryRepository, profileRepository, preferencesRepository,
+            repository, newTvProvider, libraryRepository, profileRepository, preferencesRepository,
             memoryCache, decoderCapabilityManager, zoneManager, focusManager, backManager
         ) as T
     }

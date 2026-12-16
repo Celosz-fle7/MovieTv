@@ -25,8 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Precision
 import com.nobuzero.stream.R
 import com.nobuzero.stream.core.zone.ZoneIds
 import com.nobuzero.stream.features.common.ZoneReloadFallback
@@ -36,6 +34,7 @@ import com.nobuzero.stream.features.tv.detail.related.DetailRelatedSubZone
 import com.nobuzero.stream.features.tv.detail.seasons.DetailSeasonTabsSubZone
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
+import com.nobuzero.stream.rendering.AppImageLoader
 import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 /**
@@ -54,13 +53,7 @@ fun MobileDetailZone(vm: StreamViewModel, onClose: () -> Unit) {
     val media = detailSlice.selected ?: return
     val resume = detailSlice.resumeProgress
     val backdropReq = remember(media.backdropUrl) {
-        media.backdropUrl?.takeIf(String::isNotBlank)?.let { url ->
-            ImageRequest.Builder(context)
-                .data(url)
-                .size(960, 540)
-                .precision(Precision.INEXACT)
-                .build()
-        }
+        AppImageLoader.buildRequest(context, media.backdropUrl, 960, 540)
     }
 
     LazyColumn(

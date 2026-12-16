@@ -13,11 +13,11 @@ import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
 import com.nobuzero.stream.presentation.controllers.SettingsSelectorPopup
 
-import com.nobuzero.stream.data.flixvision.FlixVisionCatalogSpec
+import com.nobuzero.stream.data.newtv.NewTvCatalogSpec
 
 @Composable
 fun NetworkMirrorsSubZone(s: AppSettings, vm: StreamViewModel) {
-    val providerOptions = FlixVisionCatalogSpec.subProviders.map { it.id to it.name }
+    val providerOptions = NewTvCatalogSpec.providers.map { it.id to it.name }
     val activeLabel = providerOptions.firstOrNull { it.first == s.activeProviderId }?.second ?: "Netflix"
     Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsRowItem("Active Streaming Provider", activeLabel, ZoneIds.SETTINGS_NETWORK, "set_provider", vm) {
@@ -30,6 +30,7 @@ fun NetworkMirrorsSubZone(s: AppSettings, vm: StreamViewModel) {
                         selectedKey = s.activeProviderId,
                         onSelected = { chosen ->
                             vm.dispatch(StreamIntent.UpdateSettings { it.copy(activeProviderId = chosen) })
+                            vm.dispatch(StreamIntent.SelectHomeOtt(chosen))
                         }
                     )
                 )

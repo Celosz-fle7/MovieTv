@@ -23,22 +23,29 @@ import com.nobuzero.stream.presentation.ZoneUiState
 @Composable
 fun TvContinueWatchingZone(vm: StreamViewModel) {
     val slice by vm.homeController.continueWatching.collectAsStateWithLifecycle()
+    if (slice.items.isEmpty()) return
     Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Continue watching", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        when (slice.state) {
-            ZoneUiState.Empty -> Text("Start watching to build your resume rail", color = Color.LightGray)
-            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                items(slice.items, key = { it.media.id }, contentType = { "tv_cw_card" }) { progress ->
-                    val ratio = if (progress.durationMs > 0L) {
-                        progress.positionMs.toFloat() / progress.durationMs.toFloat()
-                    } else 0.1f
-                    BoundedPosterTile(
-                        media = progress.media,
-                        zoneId = ZoneIds.HOME_RAIL_CONTINUE_WATCHING,
-                        vm = vm,
-                        cardWidth = 190.dp,
-                        progressRatio = ratio
-                    ) { vm.dispatch(StreamIntent.SelectMedia(progress.media, ZoneIds.HOME_RAIL_CONTINUE_WATCHING)) }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            items(slice.items, key = { it.media.id }, contentType = { "tv_cw_card" }) { progress ->
+                val ratio = if (progress.durationMs > 0L) {
+                    progress.positionMs.toFloat() / progress.durationMs.toFloat()
+                } else 0.1f
+                BoundedPosterTile(
+                    media = progress.media,
+                    zoneId = ZoneIds.HOME_RAIL_CONTINUE_WATCHING,
+                    vm = vm,
+                    cardWidth = 190.dp,
+                    progressRatio = ratio
+                ) {
+                    vm.dispatch(
+                        StreamIntent.PlayMedia(
+                            media = progress.media,
+                            sourceZone = ZoneIds.HOME_RAIL_CONTINUE_WATCHING,
+                            episodeId = progress.episodeId,
+                            startPositionMs = progress.positionMs
+                        )
+                    )
                 }
             }
         }

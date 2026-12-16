@@ -5,10 +5,12 @@ import com.nobuzero.stream.core.zone.ZoneIds
 import com.nobuzero.stream.core.zone.ZoneLoadState
 import com.nobuzero.stream.core.zone.ZoneManager
 import com.nobuzero.stream.core.zone.ZoneSupervisor
-import com.nobuzero.stream.data.flixvision.CatalogFilterQuery
-import com.nobuzero.stream.data.flixvision.MediaFilterType
-import com.nobuzero.stream.data.flixvision.SortByOption
+import com.nobuzero.stream.data.newtv.NewTvCatalogSpec
+import com.nobuzero.stream.data.newtv.NewTvFilterQuery
+import com.nobuzero.stream.data.newtv.NewTvProvider
+import com.nobuzero.stream.data.newtv.NewTvTabType
 import com.nobuzero.stream.domain.CatalogCategory
+import com.nobuzero.stream.domain.GenreShelf
 import com.nobuzero.stream.domain.MaturityFilter
 import com.nobuzero.stream.domain.Media
 import com.nobuzero.stream.domain.StreamingRepository
@@ -27,17 +29,16 @@ data class SearchZoneSlice(
     val results: List<Media> = emptyList(),
     val recentSearches: List<String> = emptyList(),
     val selectedGenre: String? = null,
-    val genreChips: List<String> = listOf("Sci-Fi", "Drama", "Thriller", "Documentary", "Movie", "Series", "Kids")
+    val genreChips: List<String> = listOf("Action", "Comedy", "Horror", "Sci-Fi", "Crime", "Anime", "Thriller")
 )
 
 /**
- * Isolated controller for Discover, Movies, Series, Search, and My List grid zones.
- * Manages active FlixVision sub-provider (18 networks), Type (Movies/Series),
- * Genre, Year, Sort By (Popularity / Release Date), and multi-page pagination.
+ * Isolated controller for Discover (Top 10 per genre across 3 providers), Movies, Series, Search, and My List.
  */
 class CatalogZoneController(
     private val scope: CoroutineScope,
     private val repository: StreamingRepository,
+    private val newTvProvider: NewTvProvider? = null,
     private val libraryRepository: UserLibraryRepository?,
     private val zoneManager: ZoneManager,
     private val supervisor: ZoneSupervisor
@@ -45,14 +46,17 @@ class CatalogZoneController(
     private val _discover = MutableStateFlow(RailZoneSlice<Media>())
     val discover: StateFlow<RailZoneSlice<Media>> = _discover.asStateFlow()
 
+    private val _discoverShelves = MutableStateFlow(RailZoneSlice<GenreShelf>())
+    val discoverShelves: StateFlow<RailZoneSlice<GenreShelf>> = _discoverShelves.asStateFlow()
+
     private val _movies = MutableStateFlow(RailZoneSlice<Media>())
     val movies: StateFlow<RailZoneSlice<Media>> = _movies.asStateFlow()
 
     private val _series = MutableStateFlow(RailZoneSlice<Media>())
     val series: StateFlow<RailZoneSlice<Media>> = _series.asStateFlow()
 
-    private val _filter = MutableStateFlow(CatalogFilterQuery())
-    val filter: StateFlow<CatalogFilterQuery> = _filter.asStateFlow()
+    private val _filter = MutableStateFlow(NewTvFilterQuery())
+    val filter: StateFlow<NewTvFilterQuery> = _filter.asStateFlow()
 
     private val _search = MutableStateFlow(SearchZoneSlice())
     val search: StateFlow<SearchZoneSlice> = _search.asStateFlow()
@@ -88,22 +92,25 @@ class CatalogZoneController(
     fun selectSubProvider(
         networkId: String,
         category: CatalogCategory = CatalogCategory.DISCOVER,
-        mediaType: MediaFilterType = _filter.value.mediaType
+        tab: NewTvTabType = NewTvTabType.ALL
     ) {
         val updated = _filter.value.copy(
-            networkId = networkId,
-            mediaType = mediaType,
-            genreId = null,
-            year = null,
-            sortBy = SortByOption.POPULARITY,
-            page = 1
+            ottId = networkId,
+            tab = tab,
+            selectedGenre = null
         )
         _filter.value = updated
         loadCategory(category, updated.toCursor(), append = false)
     }
 
-    fun updateFilter(category: CatalogCategory, transform: (CatalogFilterQuery) -> CatalogFilterQuery) {
-        val next = transform(_filter.value).copy(page = 1)
+    fun selectDiscoverTab(tab: NewTvTabType, category: CatalogCategory = CatalogCategory.DISCOVER) {
+        val updated = _filter.value.copy(tab = tab, selectedGenre = null)
+        _filter.value = updated
+        loadCategory(category, updated.toCursor(), append = false)
+    }
+
+    fun updateFilter(category: CatalogCategory, transform: (NewTvFilterQuery) -> NewTvFilterQuery) {
+        val next = transform(_filter.value)
         _filter.value = next
         loadCategory(category, next.toCursor(), append = false)
     }
@@ -115,17 +122,17 @@ class CatalogZoneController(
     }
 
     fun loadCategory(category: CatalogCategory, cursor: String? = null, append: Boolean = false) {
-        val defaultType = when (category) {
-            CatalogCategory.MOVIES -> MediaFilterType.MOVIES
-            CatalogCategory.SERIES -> MediaFilterType.SERIES
-            CatalogCategory.DISCOVER -> _filter.value.mediaType
+        val defaultTab = when (category) {
+            CatalogCategory.MOVIES -> NewTvTabType.MOVIES
+            CatalogCategory.SERIES -> NewTvTabType.SERIES
+            CatalogCategory.DISCOVER -> _filter.value.tab
         }
         val effectiveFilter = if (cursor != null) {
-            CatalogFilterQuery.parse(cursor, defaultType).also { parsed ->
+            NewTvFilterQuery.parse(cursor, defaultTab).also { parsed ->
                 if (!append) _filter.value = parsed
             }
         } else {
-            val base = _filter.value.copy(mediaType = defaultType, page = 1)
+            val base = _filter.value.copy(tab = defaultTab)
             _filter.value = base
             base
         }
@@ -136,23 +143,53 @@ class CatalogZoneController(
         supervisor.launchZone(
             zoneId = zoneId,
             onLoading = {
-                if (!append) flow.update { it.copy(state = ZoneUiState.Loading) }
+                if (!append) {
+                    flow.update { it.copy(state = ZoneUiState.Loading) }
+                    if (category == CatalogCategory.DISCOVER) {
+                        _discoverShelves.update { it.copy(state = ZoneUiState.Loading) }
+                    }
+                }
             },
             onSuccess = {
-                val page = repository.getCatalog(category, effectiveCursor)
-                val filtered = MaturityFilter.filterMedia(page.items, kidsModeActive, maxMaturityRating)
-                val merged = if (append) (flow.value.items + filtered).distinctBy { it.id } else filtered
-                val z = if (merged.isEmpty()) ZoneUiState.Empty else ZoneUiState.Content(merged.size)
-                zoneManager.setLoadState(zoneId, if (merged.isEmpty()) ZoneLoadState.Empty else ZoneLoadState.Content(merged.size))
-                flow.value = RailZoneSlice(
-                    state = z,
-                    items = merged,
-                    nextCursor = page.nextCursor,
-                    hasMore = page.hasMore
-                )
+                if (category == CatalogCategory.DISCOVER && newTvProvider != null) {
+                    val pageData = newTvProvider.loadProviderPage(effectiveFilter.ottId, effectiveFilter.tab)
+                    val top10Shelves = NewTvCatalogSpec.buildTop10DiscoverShelves(pageData.shelves)
+                        .mapNotNull { shelf ->
+                            val items = MaturityFilter.filterMedia(shelf.items, kidsModeActive, maxMaturityRating)
+                            if (items.isEmpty()) null else shelf.copy(items = items)
+                        }
+                    val flat = top10Shelves.flatMap { it.items }.distinctBy { it.id }
+                    val z = if (top10Shelves.isEmpty()) ZoneUiState.Empty else ZoneUiState.Content(top10Shelves.size)
+                    zoneManager.setLoadState(zoneId, if (top10Shelves.isEmpty()) ZoneLoadState.Empty else ZoneLoadState.Content(top10Shelves.size))
+                    _discoverShelves.value = RailZoneSlice(z, top10Shelves)
+                    _discover.value = RailZoneSlice(if (flat.isEmpty()) ZoneUiState.Empty else ZoneUiState.Content(flat.size), flat)
+                } else {
+                    val page = repository.getCatalog(category, effectiveCursor)
+                    val filtered = MaturityFilter.filterMedia(page.items, kidsModeActive, maxMaturityRating)
+                    val merged = if (append) (flow.value.items + filtered).distinctBy { it.id } else filtered
+                    val z = if (merged.isEmpty()) ZoneUiState.Empty else ZoneUiState.Content(merged.size)
+                    zoneManager.setLoadState(zoneId, if (merged.isEmpty()) ZoneLoadState.Empty else ZoneLoadState.Content(merged.size))
+                    flow.value = RailZoneSlice(
+                        state = z,
+                        items = merged,
+                        nextCursor = page.nextCursor,
+                        hasMore = page.hasMore
+                    )
+                    if (category == CatalogCategory.DISCOVER) {
+                        val fallbackTop10 = if (merged.isEmpty()) emptyList() else listOf(
+                            GenreShelf("discover_top10", "Top 10 · Discover", items = merged.take(10), isTop10 = true)
+                        )
+                        _discoverShelves.value = RailZoneSlice(z, fallbackTop10)
+                    }
+                }
             },
             onError = { msg ->
-                if (!append) flow.update { it.copy(state = ZoneUiState.Error(msg)) }
+                if (!append) {
+                    flow.update { it.copy(state = ZoneUiState.Error(msg)) }
+                    if (category == CatalogCategory.DISCOVER) {
+                        _discoverShelves.update { it.copy(state = ZoneUiState.Error(msg)) }
+                    }
+                }
             }
         )
     }
@@ -210,9 +247,9 @@ class CatalogZoneController(
 
     fun retry(zoneId: ZoneId) {
         when (zoneId) {
-            ZoneIds.TAB_DISCOVER -> loadCategory(CatalogCategory.DISCOVER, _filter.value.copy(page = 1).toCursor())
-            ZoneIds.TAB_MOVIES -> loadCategory(CatalogCategory.MOVIES, _filter.value.copy(mediaType = MediaFilterType.MOVIES, page = 1).toCursor())
-            ZoneIds.TAB_SERIES -> loadCategory(CatalogCategory.SERIES, _filter.value.copy(mediaType = MediaFilterType.SERIES, page = 1).toCursor())
+            ZoneIds.TAB_DISCOVER -> loadCategory(CatalogCategory.DISCOVER, _filter.value.toCursor())
+            ZoneIds.TAB_MOVIES -> loadCategory(CatalogCategory.MOVIES, _filter.value.copy(tab = NewTvTabType.MOVIES).toCursor())
+            ZoneIds.TAB_SERIES -> loadCategory(CatalogCategory.SERIES, _filter.value.copy(tab = NewTvTabType.SERIES).toCursor())
             ZoneIds.TAB_SEARCH -> onSearchQueryChanged(_search.value.query)
         }
     }

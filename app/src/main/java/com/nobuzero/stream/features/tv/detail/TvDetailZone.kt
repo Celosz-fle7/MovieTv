@@ -31,8 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Precision
 import com.nobuzero.stream.R
 import com.nobuzero.stream.core.zone.ZoneIds
 import com.nobuzero.stream.features.common.ZoneReloadFallback
@@ -42,6 +40,7 @@ import com.nobuzero.stream.features.tv.detail.related.DetailRelatedSubZone
 import com.nobuzero.stream.features.tv.detail.seasons.DetailSeasonTabsSubZone
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
+import com.nobuzero.stream.rendering.AppImageLoader
 import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 @Composable
@@ -57,13 +56,7 @@ fun TvDetailZone(vm: StreamViewModel, onClose: () -> Unit) {
     LaunchedEffect(media.id) { runCatching { playFocusRequester.requestFocus() } }
 
     val backdropReq = remember(media.backdropUrl) {
-        media.backdropUrl?.takeIf(String::isNotBlank)?.let { url ->
-            ImageRequest.Builder(context)
-                .data(url)
-                .size(1280, 720)
-                .precision(Precision.INEXACT)
-                .build()
-        }
+        AppImageLoader.buildRequest(context, media.backdropUrl, 1280, 720)
     }
 
     Box(Modifier.fillMaxSize().background(tokens.background).focusGroup()) {

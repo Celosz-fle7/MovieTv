@@ -40,7 +40,7 @@ fun TvRecommendedZone(vm: StreamViewModel) {
                         zoneId = ZoneIds.HOME_RAIL_POPULAR,
                         vm = vm,
                         cardWidth = 190.dp
-                    ) { vm.dispatch(StreamIntent.SelectMedia(media, ZoneIds.HOME_RAIL_POPULAR)) }
+                    ) { vm.dispatch(StreamIntent.PlayMedia(media, ZoneIds.HOME_RAIL_POPULAR)) }
                 }
             }
         }

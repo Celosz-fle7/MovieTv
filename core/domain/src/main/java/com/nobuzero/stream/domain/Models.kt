@@ -104,10 +104,19 @@ data class PagedResult<T>(
     val hasMore: Boolean = false
 )
 
+data class GenreShelf(
+    val id: String,
+    val title: String,
+    val rowStyle: String = "h",
+    val items: List<Media> = emptyList(),
+    val isTop10: Boolean = false
+)
+
 data class HomeContent(
     val featured: Media?,
     val trending: List<Media>,
-    val popular: List<Media>
+    val popular: List<Media>,
+    val shelves: List<GenreShelf> = emptyList()
 )
 
 data class WatchProgress(

@@ -10,6 +10,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -59,7 +60,10 @@ data class PlayerRuntimeState(
     val selectedAudioId: String = AUTO_ID,
     val playbackError: String? = null,
     val activeMirrorIndex: Int = 0,
-    val totalMirrors: Int = 1
+    val totalMirrors: Int = 1,
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
+    val playbackSpeed: Float = 1.0f
 ) {
     companion object {
         const val AUTO_ID = "auto"
@@ -142,6 +146,14 @@ class PlayerController(
         override fun onTracksChanged(tracks: Tracks) {
             latestTracks = tracks
             rebuildTrackOptions(tracks)
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            if (videoSize.width > 0 && videoSize.height > 0) {
+                _runtimeState.update {
+                    it.copy(videoWidth = videoSize.width, videoHeight = videoSize.height)
+                }
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -254,7 +266,9 @@ class PlayerController(
                 totalMirrors = candidateUrls.size.coerceAtLeast(1),
                 selectedQualityId = PlayerRuntimeState.AUTO_ID,
                 selectedSubtitleId = PlayerRuntimeState.OFF_ID,
-                selectedAudioId = PlayerRuntimeState.AUTO_ID
+                selectedAudioId = PlayerRuntimeState.AUTO_ID,
+                videoWidth = 0,
+                videoHeight = 0
             )
         }
 
@@ -274,6 +288,19 @@ class PlayerController(
         val duration = p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
         val target = (p.currentPosition + deltaMs).coerceIn(0L, duration)
         p.seekTo(target)
+    }
+
+    fun seekTo(positionMs: Long) {
+        val p = exoPlayerInstance ?: return
+        val duration = p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        p.seekTo(positionMs.coerceIn(0L, duration))
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val p = exoPlayerInstance ?: return
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        p.setPlaybackSpeed(clamped)
+        _runtimeState.update { it.copy(playbackSpeed = clamped) }
     }
 
     fun selectQuality(optionId: String) {

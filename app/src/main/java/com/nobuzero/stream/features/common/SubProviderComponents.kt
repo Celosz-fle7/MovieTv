@@ -11,13 +11,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,82 +36,92 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import com.nobuzero.stream.data.flixvision.CatalogFilterQuery
-import com.nobuzero.stream.data.flixvision.FlixVisionCatalogSpec
-import com.nobuzero.stream.data.flixvision.MediaFilterType
-import com.nobuzero.stream.data.flixvision.SortByOption
-import com.nobuzero.stream.data.flixvision.SubProviderSpec
+import com.nobuzero.stream.core.zone.ZoneId
+import com.nobuzero.stream.data.newtv.NewTvCatalogSpec
+import com.nobuzero.stream.data.newtv.NewTvProviderSpec
+import com.nobuzero.stream.data.newtv.NewTvTabType
+import com.nobuzero.stream.domain.GenreShelf
+import com.nobuzero.stream.presentation.StreamIntent
+import com.nobuzero.stream.presentation.StreamViewModel
+import com.nobuzero.stream.rendering.AppImageLoader
 import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
 /**
- * Horizontal strip of 18 FlixVision Sub-Provider logo cards (Netflix, Disney+, Prime Video, etc.).
- * Supports both Mobile touch and Android TV D-pad focus.
+ * 3-Provider visual strip (Netflix, Prime Video, Hotstar) using official artwork from ott.php.
+ * Works across both Mobile touch and Android TV D-pad focus.
  */
 @Composable
-fun SubProviderLogoRail(
-    selectedNetworkId: String?,
-    onSelect: (SubProviderSpec) -> Unit,
-    modifier: Modifier = Modifier
+fun NewTvProviderLogoStrip(
+    selectedOttId: String,
+    onSelect: (NewTvProviderSpec) -> Unit,
+    modifier: Modifier = Modifier,
+    cardHeight: Dp = 66.dp
 ) {
     val tokens = NobuzeroTheme.tokens
-    LazyRow(
+    val context = LocalContext.current
+
+    Row(
         modifier = modifier.fillMaxWidth().focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(horizontal = 2.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        items(FlixVisionCatalogSpec.subProviders, key = { it.id }) { sp ->
-            val selected = selectedNetworkId == sp.id
+        NewTvCatalogSpec.providers.forEach { sp ->
+            val selected = selectedOttId.equals(sp.id, ignoreCase = true)
             var focused by remember { mutableStateOf(false) }
             val brandColor = Color(sp.brandColorHex)
-            val context = LocalContext.current
+            val cardReq = remember(sp.cardImageUrl) {
+                AppImageLoader.buildRequest(context, sp.cardImageUrl, 480, 240, crossfade = true)
+            }
             val logoReq = remember(sp.logoUrl) {
-                sp.logoUrl?.let { url ->
-                    ImageRequest.Builder(context)
-                        .data(url)
-                        .crossfade(true)
-                        .build()
-                }
+                AppImageLoader.buildRequest(context, sp.logoUrl, 320, 120, crossfade = true)
             }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Box(
                 modifier = Modifier
-                    .width(96.dp)
+                    .weight(1f)
+                    .height(cardHeight)
                     .onFocusChanged { focused = it.isFocused }
                     .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                brandColor.copy(alpha = if (selected || focused) 0.34f else 0.16f),
-                                tokens.surfaceElevated
-                            )
-                        )
-                    )
+                    .background(tokens.surfaceElevated)
                     .border(
-                        width = if (selected || focused) 1.5.dp else 0.75.dp,
+                        width = if (selected || focused) 2.dp else 1.dp,
                         color = when {
                             focused -> tokens.borderFocus
-                            selected -> tokens.primary
-                            else -> tokens.border.copy(alpha = 0.55f)
+                            selected -> brandColor
+                            else -> tokens.border.copy(alpha = 0.5f)
                         },
                         shape = RoundedCornerShape(14.dp)
                     )
                     .clickable { onSelect(sp) }
                     .focusable()
-                    .padding(horizontal = 8.dp, vertical = 10.dp)
             ) {
+                if (cardReq != null) {
+                    AsyncImage(
+                        model = cardReq,
+                        contentDescription = sp.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.White.copy(alpha = if (sp.logoUrl != null) 0.92f else 0.08f))
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = if (selected) 0.25f else 0.55f),
+                                    Color.Black.copy(alpha = if (selected) 0.62f else 0.78f)
+                                )
+                            )
+                        )
+                )
+                Column(
+                    Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     if (logoReq != null) {
                         AsyncImage(
@@ -121,197 +132,135 @@ fun SubProviderLogoRail(
                         )
                     } else {
                         Text(
-                            text = sp.shortBadge,
+                            text = sp.name,
                             color = Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 1
                         )
                     }
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        Modifier
+                            .width(if (selected) 26.dp else 0.dp)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (selected) brandColor else Color.Transparent)
+                    )
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = sp.name,
-                    color = if (selected || focused) tokens.textPrimary else tokens.textSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
 }
 
 /**
- * Compact text tabs for the 18 FlixVision networks.
- * Used by the mobile Discover surface instead of the oversized logo rail.
+ * Provider sub-tab selector directly under the 3 provider cards (`All`, `TV Series`, `Movies`).
  */
 @Composable
-fun NetworkTabRow(
-    selectedNetworkId: String?,
-    onSelect: (SubProviderSpec) -> Unit,
+fun NewTvTabSelectorRow(
+    selectedTab: NewTvTabType,
+    onSelect: (NewTvTabType) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = NobuzeroTheme.tokens
     LazyRow(
         modifier = modifier.fillMaxWidth().focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(horizontal = 2.dp)
     ) {
-        items(FlixVisionCatalogSpec.subProviders, key = { it.id }) { sp ->
-            val selected = selectedNetworkId == sp.id
+        items(NewTvTabType.entries, key = { it.apiPage }) { tab ->
+            val selected = selectedTab == tab
             var focused by remember { mutableStateOf(false) }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Text(
+                text = tab.label,
+                color = if (selected) tokens.onPrimary else if (focused) tokens.textPrimary else tokens.textSecondary,
+                fontSize = 13.sp,
+                fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
                 modifier = Modifier
                     .onFocusChanged { focused = it.isFocused }
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onSelect(sp) }
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(
+                        when {
+                            selected -> tokens.primary
+                            focused -> tokens.surfaceFocus
+                            else -> tokens.surfaceElevated
+                        }
+                    )
+                    .border(
+                        width = if (selected || focused) 1.5.dp else 1.dp,
+                        color = if (focused) tokens.borderFocus else if (selected) tokens.primary else tokens.border.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    .clickable { onSelect(tab) }
                     .focusable()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = sp.name,
-                    color = if (selected || focused) tokens.textPrimary else tokens.textSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(5.dp))
-                Box(
-                    Modifier
-                        .width(if (selected) 18.dp else 0.dp)
-                        .height(2.dp)
-                        .clip(RoundedCornerShape(1.dp))
-                        .background(if (selected) tokens.primary else Color.Transparent)
-                )
-            }
+                    .padding(horizontal = 16.dp, vertical = 7.dp)
+            )
         }
     }
 }
 
 /**
- * Multi-tier filter bar shown after selecting a sub-provider:
- * 1) Type: Series / Movies
- * 2) Sort By: Popularity / Release Date
- * 3) Genre list (All, Action & Adventure, Animation, Comedy, Crime, Documentary, Drama, Family, Kids, Mystery, News, Reality, Sci-Fi & Fantasy, Soap, Talk, War & Politics, Western)
- * 4) Year: All Years, 2026..2012
+ * Horizontal scrollable genre shelf rail; tapping any poster immediately starts playback.
  */
 @Composable
-fun SubProviderFilterBar(
-    filter: CatalogFilterQuery,
-    allowTypeSwitch: Boolean = true,
-    onFilterChanged: ((CatalogFilterQuery) -> CatalogFilterQuery) -> Unit,
-    modifier: Modifier = Modifier
+fun NewTvGenreShelfRail(
+    shelf: GenreShelf,
+    zoneId: ZoneId,
+    vm: StreamViewModel,
+    cardWidth: Dp,
+    showRankBadges: Boolean = false,
+    horizontalSpacing: Dp = 10.dp
 ) {
     val tokens = NobuzeroTheme.tokens
-    val genres = remember(filter.mediaType) { FlixVisionCatalogSpec.genresFor(filter.mediaType) }
-
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Row 1: Type (Series / Movies) + Sort By (Popularity / Release Date)
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().focusGroup(),
+    Column(
+        modifier = Modifier.fillMaxWidth().focusGroup(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (allowTypeSwitch) {
-                items(MediaFilterType.entries, key = { "type_${it.apiType}" }) { typeOpt ->
-                    FilterChipItem(
-                        label = typeOpt.label,
-                        selected = filter.mediaType == typeOpt,
-                        accent = true,
-                        onClick = {
-                            if (filter.mediaType != typeOpt) {
-                                onFilterChanged { it.copy(mediaType = typeOpt, genreId = null) }
-                            }
-                        }
-                    )
+            if (shelf.isTop10 || showRankBadges) {
+                Text(
+                    text = "TOP 10",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFFE50914))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+            Text(
+                text = shelf.title,
+                color = tokens.textPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+            contentPadding = PaddingValues(horizontal = 2.dp)
+        ) {
+            itemsIndexed(
+                items = shelf.items,
+                key = { idx, item -> "${shelf.id}_${idx}_${item.id}" },
+                contentType = { _, _ -> "newtv_shelf_card" }
+            ) { idx, media ->
+                BoundedPosterTile(
+                    media = media,
+                    zoneId = zoneId,
+                    vm = vm,
+                    cardWidth = cardWidth,
+                    rankBadge = if (showRankBadges || shelf.isTop10) idx + 1 else null
+                ) {
+                    vm.dispatch(StreamIntent.PlayMedia(media, zoneId))
                 }
-            }
-            items(SortByOption.entries, key = { "sort_${it.key}" }) { sortOpt ->
-                FilterChipItem(
-                    label = "by ${sortOpt.label}",
-                    selected = filter.sortBy == sortOpt,
-                    accent = false,
-                    onClick = {
-                        if (filter.sortBy != sortOpt) {
-                            onFilterChanged { it.copy(sortBy = sortOpt) }
-                        }
-                    }
-                )
-            }
-        }
-
-        // Row 2: Genres
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(genres, key = { it.id ?: "genre_all" }) { genre ->
-                FilterChipItem(
-                    label = genre.label,
-                    selected = filter.genreId == genre.id,
-                    accent = true,
-                    onClick = {
-                        onFilterChanged { it.copy(genreId = genre.id) }
-                    }
-                )
-            }
-        }
-
-        // Row 3: Years
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(FlixVisionCatalogSpec.years, key = { it?.toString() ?: "year_all" }) { yr ->
-                FilterChipItem(
-                    label = yr?.toString() ?: "All Years",
-                    selected = filter.year == yr,
-                    accent = false,
-                    onClick = {
-                        onFilterChanged { it.copy(year = yr) }
-                    }
-                )
             }
         }
     }
-}
-
-@Composable
-private fun FilterChipItem(
-    label: String,
-    selected: Boolean,
-    accent: Boolean,
-    onClick: () -> Unit
-) {
-    val tokens = NobuzeroTheme.tokens
-    var focused by remember { mutableStateOf(false) }
-    val activeBg = if (accent) tokens.primary else tokens.surfaceFocus
-    val activeFg = if (accent) tokens.onPrimary else tokens.textPrimary
-    Text(
-        text = label,
-        color = if (selected) activeFg else if (focused) tokens.textPrimary else tokens.textSecondary,
-        fontSize = 12.sp,
-        fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium,
-        modifier = Modifier
-            .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) activeBg else if (focused) tokens.surfaceFocus else tokens.surfaceElevated)
-            .then(
-                if (selected || focused) {
-                    Modifier.border(
-                        width = 1.dp,
-                        color = if (focused) tokens.borderFocus else tokens.primary,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .clickable(onClick = onClick)
-            .focusable()
-            .padding(horizontal = 12.dp, vertical = 5.dp)
-    )
 }

@@ -2,6 +2,7 @@ package com.nobuzero.stream.presentation
 
 import com.nobuzero.stream.core.zone.ZoneId
 import com.nobuzero.stream.data.AppReleaseInfo
+import com.nobuzero.stream.data.newtv.NewTvTabType
 import com.nobuzero.stream.domain.AppSettings
 import com.nobuzero.stream.domain.Media
 import com.nobuzero.stream.presentation.controllers.SettingsSelectorPopup
@@ -15,7 +16,7 @@ sealed interface ZoneUiState {
 
 enum class AppDestination { HOME, DISCOVER, SEARCH, MY_LIST, MOVIES, SERIES, SETTINGS, PROFILE }
 
-enum class PlayerPopupZone { NONE, QUALITY, SUBTITLE, AUDIO, MIRROR }
+enum class PlayerPopupZone { NONE, QUALITY, SUBTITLE, AUDIO, MIRROR, EPISODES, SPEED }
 
 data class ShellNavState(
     val destination: AppDestination = AppDestination.HOME,
@@ -36,6 +37,10 @@ data class AppUpdateUiState(
 
 sealed interface StreamIntent {
     data object LoadHome : StreamIntent
+    data class SelectHomeOtt(val ottId: String) : StreamIntent
+    data class SelectHomeTab(val tab: NewTvTabType) : StreamIntent
+    data class SelectDiscoverOtt(val ottId: String) : StreamIntent
+    data class SelectDiscoverTab(val tab: NewTvTabType) : StreamIntent
     data class RetryZone(val zoneId: ZoneId) : StreamIntent
     data class Navigate(val destination: AppDestination) : StreamIntent
     data class SelectSubProvider(val networkId: String) : StreamIntent
@@ -43,6 +48,7 @@ sealed interface StreamIntent {
     data class SelectSearchGenre(val genre: String?) : StreamIntent
     data object ClearRecentSearches : StreamIntent
     data class SelectMedia(val media: Media, val sourceZone: ZoneId? = null) : StreamIntent
+    data class PlayMedia(val media: Media, val sourceZone: ZoneId? = null, val episodeId: String? = null, val startPositionMs: Long = 0L) : StreamIntent
     data class SelectDetailSeason(val seasonIndex: Int) : StreamIntent
     data object CloseDetail : StreamIntent
     data object ToggleMyList : StreamIntent

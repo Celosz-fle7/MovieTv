@@ -4,11 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nobuzero.stream.core.zone.ZoneIds
 import com.nobuzero.stream.domain.Episode
@@ -69,9 +73,30 @@ fun TvPlayerZone(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         PlayerSurfaceSubZone(
             playerController = playerController,
-            isBuffering = playerState.isBuffering,
+            isBuffering = playerState.isBuffering && !playerSlice.streamLoading,
             onSurfaceTap = { vm.dispatch(StreamIntent.TogglePlayerControls) }
         )
+
+        if (playerSlice.streamLoading) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = Color(0xFFE50914))
+            }
+        } else if (playerSlice.streamError != null) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = playerSlice.streamError.orEmpty(),
+                    color = Color(0xFFFF6B6B),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
 
         PlayerSkipMarkerSubZone(
             marker = playerSlice.streamSource?.introMarker,
@@ -145,6 +170,33 @@ fun TvPlayerZone(
                 vm = vm,
                 badges = mirrorBadges,
                 onSelect = { vm.dispatch(StreamIntent.ClosePlayerPopup) },
+                onClose = { vm.dispatch(StreamIntent.ClosePlayerPopup) },
+                modifier = Modifier.align(Alignment.CenterEnd).padding(24.dp)
+            )
+            PlayerPopupZone.SPEED -> PlayerTrackPopupSubZone(
+                title = "Playback Speed",
+                zoneId = ZoneIds.PLAYER_POPUP_SPEED,
+                options = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).map { it.toString() to "${it}x" },
+                selectedId = playerState.playbackSpeed.toString(),
+                vm = vm,
+                onSelect = {
+                    it.toFloatOrNull()?.let(playerController::setPlaybackSpeed)
+                    vm.dispatch(StreamIntent.ClosePlayerPopup)
+                },
+                onClose = { vm.dispatch(StreamIntent.ClosePlayerPopup) },
+                modifier = Modifier.align(Alignment.CenterEnd).padding(24.dp)
+            )
+            PlayerPopupZone.EPISODES -> PlayerTrackPopupSubZone(
+                title = "Episodes",
+                zoneId = ZoneIds.PLAYER_POPUP_EPISODES,
+                options = detailSlice.detail?.seasons?.flatMap { it.episodes }.orEmpty()
+                    .map { ep -> ep.id to "S${ep.seasonNumber}E${ep.episodeNumber} · ${ep.title}" },
+                selectedId = playerSlice.currentEpisodeId.orEmpty(),
+                vm = vm,
+                onSelect = { epId ->
+                    vm.dispatch(StreamIntent.ClosePlayerPopup)
+                    vm.dispatch(StreamIntent.RequestPlayback(epId, 0L))
+                },
                 onClose = { vm.dispatch(StreamIntent.ClosePlayerPopup) },
                 modifier = Modifier.align(Alignment.CenterEnd).padding(24.dp)
             )

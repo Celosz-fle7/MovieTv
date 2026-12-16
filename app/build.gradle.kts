@@ -12,8 +12,8 @@ android {
         applicationId = "com.nobuzero.stream"
         minSdk = 23
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.0.12"
+        versionCode = 14
+        versionName = "1.0.13"
         buildConfigField("String", "REMOTE_CONFIG_URL", "\"\"")
         buildConfigField("String", "APP_USER_AGENT", "\"NOBUZERO-STREAM/1.0\"")
         ndk {

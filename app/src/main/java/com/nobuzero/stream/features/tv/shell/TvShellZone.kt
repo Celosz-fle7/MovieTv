@@ -28,21 +28,20 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nobuzero.stream.core.zone.ZoneId
 import com.nobuzero.stream.core.zone.ZoneIds
-import com.nobuzero.stream.data.flixvision.FlixVisionCatalogSpec
+import com.nobuzero.stream.data.newtv.NewTvCatalogSpec
 import com.nobuzero.stream.domain.CatalogCategory
 import com.nobuzero.stream.domain.Media
 import com.nobuzero.stream.features.common.BoundedMediaGrid
 import com.nobuzero.stream.features.common.FixedZoneRailSkeleton
-import com.nobuzero.stream.features.common.SubProviderFilterBar
-import com.nobuzero.stream.features.common.SubProviderLogoRail
+import com.nobuzero.stream.features.common.NewTvGenreShelfRail
+import com.nobuzero.stream.features.common.NewTvProviderLogoStrip
+import com.nobuzero.stream.features.common.NewTvTabSelectorRow
 import com.nobuzero.stream.features.common.ZoneReloadFallback
 import com.nobuzero.stream.features.tv.continuewatching.TvContinueWatchingZone
 import com.nobuzero.stream.features.tv.hero.TvHeroZone
 import com.nobuzero.stream.features.tv.profile.TvProfileZone
-import com.nobuzero.stream.features.tv.recommended.TvRecommendedZone
 import com.nobuzero.stream.features.tv.settings.TvSettingsZone
 import com.nobuzero.stream.features.tv.sidebar.TvSidebarZone
-import com.nobuzero.stream.features.tv.trending.TvTrendingZone
 import com.nobuzero.stream.presentation.AppDestination
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
@@ -76,24 +75,54 @@ fun TvShellZone(
                 AppDestination.SERIES -> TvGridDestination("Series", ZoneIds.TAB_SERIES, vm.catalogController.series, "No series available", vm)
                 AppDestination.PROFILE -> TvProfileZone(vm)
                 AppDestination.SETTINGS -> TvSettingsZone(vm)
-                else -> LazyColumn(
-                    Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(26.dp)
-                ) {
-                    item(key = "tv_hero", contentType = "hero") { TvHeroZone(vm) }
-                    item(key = "tv_sub_providers", contentType = "sub_providers") {
-                        val activeFilter by vm.catalogController.filter.collectAsStateWithLifecycle()
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Streaming Networks", color = tokens.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            SubProviderLogoRail(
-                                selectedNetworkId = activeFilter.networkId,
-                                onSelect = { sp -> vm.dispatch(StreamIntent.SelectSubProvider(sp.id)) }
+                else -> {
+                    val homeFilter by vm.homeController.homeFilter.collectAsStateWithLifecycle()
+                    val shelvesSlice by vm.homeController.shelves.collectAsStateWithLifecycle()
+                    LazyColumn(
+                        Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(22.dp),
+                        contentPadding = PaddingValues(bottom = 28.dp)
+                    ) {
+                        item(key = "tv_providers", contentType = "provider_strip") {
+                            NewTvProviderLogoStrip(
+                                selectedOttId = homeFilter.ottId,
+                                onSelect = { sp -> vm.dispatch(StreamIntent.SelectHomeOtt(sp.id)) },
+                                cardHeight = 76.dp
                             )
                         }
+                        item(key = "tv_provider_tabs", contentType = "provider_tabs") {
+                            NewTvTabSelectorRow(
+                                selectedTab = homeFilter.tab,
+                                onSelect = { tab -> vm.dispatch(StreamIntent.SelectHomeTab(tab)) }
+                            )
+                        }
+                        item(key = "tv_hero", contentType = "hero") { TvHeroZone(vm) }
+                        item(key = "tv_continue_watching", contentType = "rail") { TvContinueWatchingZone(vm) }
+                        when (val sz = shelvesSlice.state) {
+                            ZoneUiState.Loading -> item(key = "tv_shelves_loading") {
+                                FixedZoneRailSkeleton(cardWidth = 190.dp, cardHeight = 175.dp)
+                            }
+                            ZoneUiState.Empty -> item(key = "tv_shelves_empty") {
+                                Text("No genre shelves available", color = tokens.textSecondary)
+                            }
+                            is ZoneUiState.Error -> item(key = "tv_shelves_err") {
+                                ZoneReloadFallback(sz.message) { vm.dispatch(StreamIntent.RetryZone(ZoneIds.HOME_RAIL_TRENDING)) }
+                            }
+                            is ZoneUiState.Content -> items(
+                                items = shelvesSlice.items,
+                                key = { it.id },
+                                contentType = { "tv_genre_shelf" }
+                            ) { shelf ->
+                                NewTvGenreShelfRail(
+                                    shelf = shelf,
+                                    zoneId = ZoneIds.HOME_RAIL_TRENDING,
+                                    vm = vm,
+                                    cardWidth = 190.dp,
+                                    horizontalSpacing = 18.dp
+                                )
+                            }
+                        }
                     }
-                    item(key = "tv_trending", contentType = "rail") { TvTrendingZone(vm) }
-                    item(key = "tv_continue_watching", contentType = "rail") { TvContinueWatchingZone(vm) }
-                    item(key = "tv_recommended", contentType = "rail") { TvRecommendedZone(vm) }
                 }
             }
         }
@@ -245,8 +274,10 @@ private fun TvGridDestination(
     vm: StreamViewModel
 ) {
     val slice by sliceFlow.collectAsStateWithLifecycle()
+    val discoverShelves by vm.catalogController.discoverShelves.collectAsStateWithLifecycle()
     val filter by vm.catalogController.filter.collectAsStateWithLifecycle()
     val tokens = NobuzeroTheme.tokens
+    val isTop10Discover = (zoneId == ZoneIds.TAB_DISCOVER)
     val catalogCategory = when (zoneId) {
         ZoneIds.TAB_DISCOVER -> CatalogCategory.DISCOVER
         ZoneIds.TAB_MOVIES -> CatalogCategory.MOVIES
@@ -254,45 +285,76 @@ private fun TvGridDestination(
         else -> null
     }
     val headerTitle = if (catalogCategory != null) {
-        "$title · ${FlixVisionCatalogSpec.findSubProvider(filter.networkId).name}"
+        val prov = NewTvCatalogSpec.findProvider(filter.ottId).name
+        if (isTop10Discover) "Top 10 · $prov" else "$title · $prov"
     } else title
 
     Column(Modifier.fillMaxSize().padding(30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(headerTitle, color = tokens.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         if (catalogCategory != null) {
-            SubProviderLogoRail(
-                selectedNetworkId = filter.networkId,
+            NewTvProviderLogoStrip(
+                selectedOttId = filter.ottId,
                 onSelect = { sp ->
                     vm.catalogController.selectSubProvider(
                         networkId = sp.id,
                         category = catalogCategory,
-                        mediaType = filter.mediaType
+                        tab = filter.tab
                     )
-                }
+                },
+                cardHeight = 72.dp
             )
-            SubProviderFilterBar(
-                filter = filter,
-                allowTypeSwitch = (catalogCategory == CatalogCategory.DISCOVER),
-                onFilterChanged = { transform ->
-                    vm.catalogController.updateFilter(catalogCategory, transform)
-                }
-            )
+            if (isTop10Discover) {
+                NewTvTabSelectorRow(
+                    selectedTab = filter.tab,
+                    onSelect = { tab -> vm.dispatch(StreamIntent.SelectDiscoverTab(tab)) }
+                )
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (val z = slice.state) {
-                ZoneUiState.Loading -> FixedZoneRailSkeleton(cardWidth = 180.dp, cardHeight = 160.dp)
-                is ZoneUiState.Error -> ZoneReloadFallback(z.message) { vm.dispatch(StreamIntent.RetryZone(zoneId)) }
-                ZoneUiState.Empty -> Text(emptyLabel, color = tokens.textSecondary)
-                is ZoneUiState.Content -> {
-                    if (slice.items.isEmpty()) Text(emptyLabel, color = tokens.textSecondary)
-                    else BoundedMediaGrid(
-                        media = slice.items.distinctBy { it.id },
-                        zoneId = zoneId,
-                        vm = vm,
-                        columns = 4,
-                        hasMore = slice.hasMore && catalogCategory != null,
-                        onLoadMore = catalogCategory?.let { cat -> { vm.catalogController.loadNextPage(cat) } }
-                    )
+            if (isTop10Discover) {
+                when (val z = discoverShelves.state) {
+                    ZoneUiState.Loading -> FixedZoneRailSkeleton(cardWidth = 190.dp, cardHeight = 175.dp)
+                    is ZoneUiState.Error -> ZoneReloadFallback(z.message) { vm.dispatch(StreamIntent.RetryZone(zoneId)) }
+                    ZoneUiState.Empty -> Text(emptyLabel, color = tokens.textSecondary)
+                    is ZoneUiState.Content -> {
+                        if (discoverShelves.items.isEmpty()) Text(emptyLabel, color = tokens.textSecondary)
+                        else LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp)
+                        ) {
+                            items(
+                                items = discoverShelves.items,
+                                key = { it.id },
+                                contentType = { "tv_discover_top10" }
+                            ) { shelf ->
+                                NewTvGenreShelfRail(
+                                    shelf = shelf,
+                                    zoneId = zoneId,
+                                    vm = vm,
+                                    cardWidth = 190.dp,
+                                    showRankBadges = true,
+                                    horizontalSpacing = 18.dp
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                when (val z = slice.state) {
+                    ZoneUiState.Loading -> FixedZoneRailSkeleton(cardWidth = 180.dp, cardHeight = 160.dp)
+                    is ZoneUiState.Error -> ZoneReloadFallback(z.message) { vm.dispatch(StreamIntent.RetryZone(zoneId)) }
+                    ZoneUiState.Empty -> Text(emptyLabel, color = tokens.textSecondary)
+                    is ZoneUiState.Content -> {
+                        if (slice.items.isEmpty()) Text(emptyLabel, color = tokens.textSecondary)
+                        else BoundedMediaGrid(
+                            media = slice.items.distinctBy { it.id },
+                            zoneId = zoneId,
+                            vm = vm,
+                            columns = 4,
+                            hasMore = slice.hasMore && catalogCategory != null,
+                            onLoadMore = catalogCategory?.let { cat -> { vm.catalogController.loadNextPage(cat) } }
+                        )
+                    }
                 }
             }
         }

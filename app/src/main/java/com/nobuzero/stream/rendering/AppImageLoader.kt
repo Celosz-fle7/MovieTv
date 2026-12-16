@@ -6,12 +6,14 @@ import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Precision
+import com.nobuzero.stream.data.newtv.NewTvProvider
 import java.io.File
 
 /**
- * Low-RAM-aware Coil ImageLoader factory.
- * Bounds memory & disk caches and disables RGB888/crossfade overhead on 1 GB Android TV boxes
- * so fast D-pad rail scrolling stays locked at 60 FPS without OOM crashes.
+ * Low-RAM-aware Coil ImageLoader factory and request builder.
+ * Automatically attaches NewTV Referer & User-Agent headers for `imgcdn.kim` assets.
  */
 object AppImageLoader {
     fun create(context: Context, isTv: Boolean): ImageLoader {
@@ -43,6 +45,30 @@ object AppImageLoader {
             .networkCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .memoryCachePolicy(CachePolicy.ENABLED)
+            .build()
+    }
+
+    fun buildRequest(
+        context: Context,
+        url: String?,
+        width: Int? = null,
+        height: Int? = null,
+        crossfade: Boolean = false
+    ): ImageRequest? {
+        val clean = url?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        return ImageRequest.Builder(context)
+            .data(clean)
+            .apply {
+                if (width != null && height != null) {
+                    size(width, height)
+                    precision(Precision.INEXACT)
+                }
+                if (crossfade) crossfade(true)
+                if (clean.contains("imgcdn.kim", ignoreCase = true)) {
+                    addHeader("Referer", NewTvProvider.DEFAULT_MEDIA_REFERER)
+                    addHeader("User-Agent", NewTvProvider.USER_AGENT)
+                }
+            }
             .build()
     }
 }

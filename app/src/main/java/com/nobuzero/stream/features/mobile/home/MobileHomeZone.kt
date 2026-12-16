@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.nobuzero.stream.R
 import com.nobuzero.stream.core.zone.ZoneId
 import com.nobuzero.stream.core.zone.ZoneIds
@@ -41,6 +40,9 @@ import com.nobuzero.stream.domain.WatchProgress
 import com.nobuzero.stream.features.common.BoundedPosterTile
 import com.nobuzero.stream.features.common.FixedHeroSkeleton
 import com.nobuzero.stream.features.common.FixedZoneRailSkeleton
+import com.nobuzero.stream.features.common.NewTvGenreShelfRail
+import com.nobuzero.stream.features.common.NewTvProviderLogoStrip
+import com.nobuzero.stream.features.common.NewTvTabSelectorRow
 import com.nobuzero.stream.features.common.ZoneReloadFallback
 import com.nobuzero.stream.features.mobile.discover.MobileDiscoverZone
 import com.nobuzero.stream.features.mobile.profile.MobileProfileZone
@@ -50,6 +52,7 @@ import com.nobuzero.stream.presentation.AppDestination
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
 import com.nobuzero.stream.presentation.ZoneUiState
+import com.nobuzero.stream.rendering.AppImageLoader
 import com.nobuzero.stream.ui.theme.AppTokens
 import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
@@ -130,15 +133,28 @@ fun MobileHomeZone(
 
 @Composable
 private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: AppTokens) {
+    val homeFilter by vm.homeController.homeFilter.collectAsStateWithLifecycle()
     val heroSlice by vm.homeController.hero.collectAsStateWithLifecycle()
-    val trendingSlice by vm.homeController.trending.collectAsStateWithLifecycle()
+    val shelvesSlice by vm.homeController.shelves.collectAsStateWithLifecycle()
     val cwSlice by vm.homeController.continueWatching.collectAsStateWithLifecycle()
-    val popularSlice by vm.homeController.recommended.collectAsStateWithLifecycle()
+    val cardWidth = if (theme.railStyle == RailStyle.THUMBNAIL) 176.dp else 132.dp
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing),
-        contentPadding = PaddingValues(bottom = 20.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
+        item(key = "mob_providers", contentType = "provider_strip") {
+            NewTvProviderLogoStrip(
+                selectedOttId = homeFilter.ottId,
+                onSelect = { sp -> vm.dispatch(StreamIntent.SelectHomeOtt(sp.id)) }
+            )
+        }
+        item(key = "mob_provider_tabs", contentType = "provider_tabs") {
+            NewTvTabSelectorRow(
+                selectedTab = homeFilter.tab,
+                onSelect = { tab -> vm.dispatch(StreamIntent.SelectHomeTab(tab)) }
+            )
+        }
         item(key = "mob_hero", contentType = "hero") {
             when (val hz = heroSlice.state) {
                 ZoneUiState.Loading -> FixedHeroSkeleton(height = if (theme.heroStyle == HeroStyle.COMPACT) 208.dp else 256.dp)
@@ -149,8 +165,7 @@ private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: A
                         media = media,
                         theme = theme,
                         onPlay = {
-                            vm.dispatch(StreamIntent.SelectMedia(media, ZoneIds.HOME_HERO))
-                            vm.dispatch(StreamIntent.RequestPlayback())
+                            vm.dispatch(StreamIntent.PlayMedia(media, ZoneIds.HOME_HERO))
                         },
                         onDetails = {
                             vm.dispatch(StreamIntent.SelectMedia(media, ZoneIds.HOME_HERO))
@@ -159,23 +174,44 @@ private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: A
                 }
             }
         }
-        if (theme.showTrending) {
-            item(key = "mob_trending", contentType = "rail") {
-                MobileRailSection("Trending now", ZoneIds.HOME_RAIL_TRENDING, trendingSlice.state, trendingSlice.items, theme, vm)
-            }
-        }
         if (theme.showContinueWatching && cwSlice.items.isNotEmpty()) {
             item(key = "mob_cw", contentType = "rail") {
                 ContinueWatchingRail(
                     items = cwSlice.items,
-                    cardWidth = if (theme.railStyle == RailStyle.THUMBNAIL) 176.dp else 132.dp,
+                    cardWidth = cardWidth,
                     vm = vm
                 )
             }
         }
-        if (theme.showPopular) {
-            item(key = "mob_popular", contentType = "rail") {
-                MobileRailSection("Popular", ZoneIds.HOME_RAIL_POPULAR, popularSlice.state, popularSlice.items, theme, vm)
+        when (val sz = shelvesSlice.state) {
+            ZoneUiState.Loading -> {
+                item(key = "mob_shelves_loading", contentType = "skeleton") {
+                    FixedZoneRailSkeleton(cardWidth = cardWidth, cardHeight = 196.dp, count = 3)
+                }
+            }
+            ZoneUiState.Empty -> {
+                item(key = "mob_shelves_empty") {
+                    Text("No genre shelves available", color = tokens.textSecondary)
+                }
+            }
+            is ZoneUiState.Error -> {
+                item(key = "mob_shelves_err") {
+                    ZoneReloadFallback(sz.message) { vm.dispatch(StreamIntent.RetryZone(ZoneIds.HOME_RAIL_TRENDING)) }
+                }
+            }
+            is ZoneUiState.Content -> {
+                items(
+                    items = shelvesSlice.items,
+                    key = { it.id },
+                    contentType = { "genre_shelf_rail" }
+                ) { shelf ->
+                    NewTvGenreShelfRail(
+                        shelf = shelf,
+                        zoneId = ZoneIds.HOME_RAIL_TRENDING,
+                        vm = vm,
+                        cardWidth = cardWidth
+                    )
+                }
             }
         }
     }
@@ -191,12 +227,7 @@ private fun HeroBanner(
     val tokens = NobuzeroTheme.tokens
     val compact = theme.heroStyle == HeroStyle.COMPACT
     val context = LocalContext.current
-    val heroRequest = media.backdropUrl?.takeIf { it.isNotBlank() }?.let { url ->
-        ImageRequest.Builder(context)
-            .data(url)
-            .crossfade(true)
-            .build()
-    }
+    val heroRequest = AppImageLoader.buildRequest(context, media.backdropUrl, crossfade = true)
     val meta = buildList {
         media.year?.let { add(it.toString()) }
         add(media.type.replaceFirstChar { it.uppercase() })
@@ -314,8 +345,7 @@ private fun ContinueWatchingRail(
                     cardWidth = cardWidth,
                     progressRatio = ratio
                 ) {
-                    vm.dispatch(StreamIntent.SelectMedia(progress.media, zoneId))
-                    vm.dispatch(StreamIntent.RequestPlayback(progress.episodeId, progress.positionMs))
+                    vm.dispatch(StreamIntent.PlayMedia(progress.media, zoneId, progress.episodeId, progress.positionMs))
                 }
             }
         }
@@ -368,7 +398,7 @@ private fun MobileRailSection(
                         zoneId = zoneId,
                         vm = vm,
                         cardWidth = cardWidth
-                    ) { vm.dispatch(StreamIntent.SelectMedia(item, zoneId)) }
+                    ) { vm.dispatch(StreamIntent.PlayMedia(item, zoneId)) }
                 }
             }
         }

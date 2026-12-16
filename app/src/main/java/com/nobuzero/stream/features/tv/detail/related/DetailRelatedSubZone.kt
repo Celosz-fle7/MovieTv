@@ -39,7 +39,7 @@ fun DetailRelatedSubZone(
                     zoneId = ZoneIds.DETAIL_RELATED,
                     vm = vm,
                     cardWidth = cardWidth
-                ) { vm.dispatch(StreamIntent.SelectMedia(item, ZoneIds.DETAIL_RELATED)) }
+                ) { vm.dispatch(StreamIntent.PlayMedia(item, ZoneIds.DETAIL_RELATED)) }
             }
         }
     }

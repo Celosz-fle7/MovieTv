@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
         container = AppContainer(this)
         val factory = StreamViewModel.Factory(
             repository = container.streamingRepository,
+            newTvProvider = container.newTvProvider,
             libraryRepository = container.userLibraryRepository,
             profileRepository = container.profileRepository,
             preferencesRepository = container.appPreferencesRepository,

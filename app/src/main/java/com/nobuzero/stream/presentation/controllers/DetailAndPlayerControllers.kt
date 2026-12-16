@@ -103,24 +103,31 @@ class PlayerZoneController(
 
     fun requestPlayback(media: Media, episodeId: String? = null, startPositionMs: Long = 0L) {
         scope.launch {
-            _slice.update { it.copy(streamLoading = true, streamError = null) }
+            focusManager.pushModalZone(ZoneIds.PLAYER_CONTROL_BAR.value, ZoneIds.DETAIL_ACTIONS.value, "detail_play")
+            zoneManager.setLifecycle(ZoneIds.PLAYER_SURFACE, ZoneLifecycle.VISIBLE)
+            zoneManager.setLifecycle(ZoneIds.PLAYER_CONTROL_BAR, ZoneLifecycle.VISIBLE)
+            _slice.update {
+                it.copy(
+                    visible = true,
+                    controlsVisible = true,
+                    screenLocked = false,
+                    activePopup = PlayerPopupZone.NONE,
+                    currentEpisodeId = episodeId,
+                    resumePositionMs = startPositionMs.coerceAtLeast(0L),
+                    introSkipped = false,
+                    upNextDismissed = false,
+                    streamLoading = true,
+                    streamSource = null,
+                    streamError = null
+                )
+            }
             runCatching { repository.getStream(media.id, episodeId) }
                 .onSuccess { source ->
-                    focusManager.pushModalZone(ZoneIds.PLAYER_CONTROL_BAR.value, ZoneIds.DETAIL_ACTIONS.value, "detail_play")
-                    zoneManager.setLifecycle(ZoneIds.PLAYER_SURFACE, ZoneLifecycle.VISIBLE)
-                    zoneManager.setLifecycle(ZoneIds.PLAYER_CONTROL_BAR, ZoneLifecycle.VISIBLE)
                     _slice.update {
                         it.copy(
-                            visible = true,
-                            controlsVisible = true,
-                            screenLocked = false,
-                            activePopup = PlayerPopupZone.NONE,
-                            currentEpisodeId = episodeId,
-                            resumePositionMs = startPositionMs.coerceAtLeast(0L),
-                            introSkipped = false,
-                            upNextDismissed = false,
                             streamLoading = false,
-                            streamSource = source
+                            streamSource = source,
+                            streamError = null
                         )
                     }
                 }
@@ -216,6 +223,8 @@ class PlayerZoneController(
         PlayerPopupZone.SUBTITLE -> ZoneIds.PLAYER_POPUP_SUBTITLE
         PlayerPopupZone.AUDIO -> ZoneIds.PLAYER_POPUP_AUDIO
         PlayerPopupZone.MIRROR -> ZoneIds.PLAYER_POPUP_MIRROR
+        PlayerPopupZone.EPISODES -> ZoneIds.PLAYER_POPUP_EPISODES
+        PlayerPopupZone.SPEED -> ZoneIds.PLAYER_POPUP_SPEED
         PlayerPopupZone.NONE -> null
     }
 }

@@ -30,8 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Precision
 import com.nobuzero.stream.R
 import com.nobuzero.stream.core.zone.ZoneIds
 import com.nobuzero.stream.features.common.FixedHeroSkeleton
@@ -40,6 +38,7 @@ import com.nobuzero.stream.features.common.formatDurationBadge
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
 import com.nobuzero.stream.presentation.ZoneUiState
+import com.nobuzero.stream.rendering.AppImageLoader
 import com.nobuzero.stream.ui.theme.NobuzeroTheme
 import kotlinx.coroutines.delay
 
@@ -81,13 +80,7 @@ fun TvHeroZone(vm: StreamViewModel) {
                 val media = slides.getOrNull(activeIndex) ?: slides.firstOrNull() ?: return@Column
                 val inMyList = media.id in myListIds
                 val backdropReq = remember(media.backdropUrl) {
-                    media.backdropUrl?.takeIf(String::isNotBlank)?.let { url ->
-                        ImageRequest.Builder(context)
-                            .data(url)
-                            .size(960, 540)
-                            .precision(Precision.INEXACT)
-                            .build()
-                    }
+                    AppImageLoader.buildRequest(context, media.backdropUrl, 960, 540)
                 }
                 val shape = RoundedCornerShape(20.dp)
 
@@ -167,11 +160,11 @@ fun TvHeroZone(vm: StreamViewModel) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 HeroCtaChip(
                                     iconRes = R.drawable.ic_player_play,
-                                    label = "Details & Play",
+                                    label = "Play Now",
                                     primary = true,
                                     onFocus = { vm.dispatch(StreamIntent.OnZoneItemFocused(ZoneIds.HOME_HERO_CTA, "play_${media.id}")) }
                                 ) {
-                                    vm.dispatch(StreamIntent.SelectMedia(media, ZoneIds.HOME_HERO))
+                                    vm.dispatch(StreamIntent.PlayMedia(media, ZoneIds.HOME_HERO))
                                 }
                                 HeroCtaChip(
                                     iconRes = R.drawable.ic_nav_mylist,
