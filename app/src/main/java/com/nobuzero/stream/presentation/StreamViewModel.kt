@@ -140,6 +140,11 @@ class StreamViewModel(
                 dispatch(StreamIntent.CloseDetail); true
             } else false
         }
+        backManager.register(BackManager.Layer.ZONE) {
+            if (catalogController.genreWindow.value.visible) {
+                dispatch(StreamIntent.CloseGenreWindow); true
+            } else false
+        }
         backManager.register(BackManager.Layer.NAVIGATION) {
             if (_shell.value.destination != AppDestination.HOME) {
                 dispatch(StreamIntent.Navigate(AppDestination.HOME)); true
@@ -155,6 +160,7 @@ class StreamViewModel(
             playerControllerZone.slice.value.visible ||
             settingsController.slice.value.activeSelectorPopup != null ||
             detailController.slice.value.selected != null ||
+            catalogController.genreWindow.value.visible ||
             _shell.value.destination != AppDestination.HOME
 
     fun dispatch(intent: StreamIntent) {
@@ -164,6 +170,8 @@ class StreamViewModel(
             is StreamIntent.SelectHomeTab -> homeController.selectTab(intent.tab)
             is StreamIntent.SelectDiscoverOtt -> catalogController.selectSubProvider(intent.ottId, CatalogCategory.DISCOVER)
             is StreamIntent.SelectDiscoverTab -> catalogController.selectDiscoverTab(intent.tab, CatalogCategory.DISCOVER)
+            is StreamIntent.OpenGenreWindow -> catalogController.openGenreWindow(intent.shelf, intent.ottId)
+            StreamIntent.CloseGenreWindow -> catalogController.closeGenreWindow()
             is StreamIntent.RetryZone -> retryZone(intent.zoneId)
             is StreamIntent.Navigate -> navigateTo(intent.destination)
             is StreamIntent.SelectSubProvider -> {

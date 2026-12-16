@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,12 +44,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.nobuzero.stream.core.zone.ZoneId
+import com.nobuzero.stream.core.zone.ZoneIds
 import com.nobuzero.stream.data.newtv.NewTvCatalogSpec
 import com.nobuzero.stream.data.newtv.NewTvProviderSpec
 import com.nobuzero.stream.data.newtv.NewTvTabType
 import com.nobuzero.stream.domain.GenreShelf
 import com.nobuzero.stream.presentation.StreamIntent
 import com.nobuzero.stream.presentation.StreamViewModel
+import com.nobuzero.stream.presentation.controllers.GenreWindowSlice
 import com.nobuzero.stream.rendering.AppImageLoader
 import com.nobuzero.stream.ui.theme.NobuzeroTheme
 
@@ -200,11 +205,13 @@ fun NewTvTabSelectorRow(
 }
 
 /**
- * Horizontal scrollable genre shelf rail; tapping any poster immediately starts playback.
+ * Horizontal scrollable genre shelf rail with a right-side `⋮ ↗` button to open the full Genre Window;
+ * tapping any poster immediately starts playback.
  */
 @Composable
 fun NewTvGenreShelfRail(
     shelf: GenreShelf,
+    ottId: String,
     zoneId: ZoneId,
     vm: StreamViewModel,
     cardWidth: Dp,
@@ -212,34 +219,67 @@ fun NewTvGenreShelfRail(
     horizontalSpacing: Dp = 10.dp
 ) {
     val tokens = NobuzeroTheme.tokens
+    var expandFocused by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier.fillMaxWidth().focusGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (shelf.isTop10 || showRankBadges) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (shelf.isTop10 || showRankBadges) {
+                    Text(
+                        text = "TOP 10",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFFE50914))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
                 Text(
-                    text = "TOP 10",
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xFFE50914))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                    text = shelf.title,
+                    color = tokens.textPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = shelf.title,
-                color = tokens.textPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .onFocusChanged { expandFocused = it.isFocused }
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (expandFocused) tokens.primary else tokens.surfaceElevated)
+                    .border(
+                        width = 1.dp,
+                        color = if (expandFocused) tokens.borderFocus else tokens.border.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .clickable { vm.dispatch(StreamIntent.OpenGenreWindow(shelf, ottId)) }
+                    .focusable()
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "⋮ ↗",
+                    color = if (expandFocused) tokens.onPrimary else tokens.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
         LazyRow(
@@ -259,6 +299,95 @@ fun NewTvGenreShelfRail(
                     rankBadge = if (showRankBadges || shelf.isTop10) idx + 1 else null
                 ) {
                     vm.dispatch(StreamIntent.PlayMedia(media, zoneId))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Full-grid Genre Window ("jendela genre") opened from a shelf's `⋮ ↗` button,
+ * showing all items belonging to that genre across rotated batches.
+ */
+@Composable
+fun NewTvGenreWindowOverlay(
+    slice: GenreWindowSlice,
+    isTv: Boolean,
+    vm: StreamViewModel
+) {
+    val tokens = NobuzeroTheme.tokens
+    val prov = NewTvCatalogSpec.findProvider(slice.ottId)
+    var closeFocused by remember { mutableStateOf(false) }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(tokens.background.copy(alpha = 0.96f))
+            .statusBarsPadding()
+            .padding(horizontal = if (isTv) 30.dp else 14.dp, vertical = if (isTv) 20.dp else 12.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(18.dp))
+                .background(tokens.surface.copy(alpha = 0.95f))
+                .border(1.dp, tokens.border.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                .padding(if (isTv) 22.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "← Tutup",
+                    color = if (closeFocused) tokens.onPrimary else tokens.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .onFocusChanged { closeFocused = it.isFocused }
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (closeFocused) tokens.primary else tokens.surfaceElevated)
+                        .border(1.dp, if (closeFocused) tokens.borderFocus else tokens.border, RoundedCornerShape(10.dp))
+                        .clickable { vm.dispatch(StreamIntent.CloseGenreWindow) }
+                        .focusable()
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = slice.title,
+                        color = tokens.textPrimary,
+                        fontSize = if (isTv) 22.sp else 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${prov.name} · ${slice.items.size} konten",
+                        color = tokens.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                if (slice.expanding) {
+                    CircularProgressIndicator(
+                        color = tokens.primary,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (slice.items.isEmpty()) {
+                    Text("Tidak ada konten pada genre ini.", color = tokens.textSecondary)
+                } else {
+                    BoundedMediaGrid(
+                        media = slice.items,
+                        zoneId = ZoneIds.GENRE_WINDOW,
+                        vm = vm,
+                        columns = if (isTv) 5 else 3
+                    )
                 }
             }
         }

@@ -83,6 +83,8 @@ fun TvShellZone(
                         verticalArrangement = Arrangement.spacedBy(22.dp),
                         contentPadding = PaddingValues(bottom = 28.dp)
                     ) {
+                        item(key = "tv_hero", contentType = "hero") { TvHeroZone(vm) }
+                        item(key = "tv_continue_watching", contentType = "rail") { TvContinueWatchingZone(vm) }
                         item(key = "tv_providers", contentType = "provider_strip") {
                             NewTvProviderLogoStrip(
                                 selectedOttId = homeFilter.ottId,
@@ -96,8 +98,6 @@ fun TvShellZone(
                                 onSelect = { tab -> vm.dispatch(StreamIntent.SelectHomeTab(tab)) }
                             )
                         }
-                        item(key = "tv_hero", contentType = "hero") { TvHeroZone(vm) }
-                        item(key = "tv_continue_watching", contentType = "rail") { TvContinueWatchingZone(vm) }
                         when (val sz = shelvesSlice.state) {
                             ZoneUiState.Loading -> item(key = "tv_shelves_loading") {
                                 FixedZoneRailSkeleton(cardWidth = 190.dp, cardHeight = 175.dp)
@@ -115,6 +115,7 @@ fun TvShellZone(
                             ) { shelf ->
                                 NewTvGenreShelfRail(
                                     shelf = shelf,
+                                    ottId = homeFilter.ottId,
                                     zoneId = ZoneIds.HOME_RAIL_TRENDING,
                                     vm = vm,
                                     cardWidth = 190.dp,
@@ -329,6 +330,7 @@ private fun TvGridDestination(
                             ) { shelf ->
                                 NewTvGenreShelfRail(
                                     shelf = shelf,
+                                    ottId = filter.ottId,
                                     zoneId = zoneId,
                                     vm = vm,
                                     cardWidth = 190.dp,

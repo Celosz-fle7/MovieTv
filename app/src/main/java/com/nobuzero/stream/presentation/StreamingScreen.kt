@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nobuzero.stream.features.common.NewTvGenreWindowOverlay
 import com.nobuzero.stream.features.common.UpdatePopupDialog
 import com.nobuzero.stream.features.mobile.detail.MobileDetailZone
 import com.nobuzero.stream.features.mobile.home.MobileHomeZone
@@ -31,6 +32,7 @@ fun StreamingScreen(
 ) {
     val shell by viewModel.shell.collectAsStateWithLifecycle()
     val detailSlice by viewModel.detailController.slice.collectAsStateWithLifecycle()
+    val genreWindowSlice by viewModel.catalogController.genreWindow.collectAsStateWithLifecycle()
     val playerSlice by viewModel.playerControllerZone.slice.collectAsStateWithLifecycle()
     val playerState by playerController.runtimeState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
@@ -74,6 +76,10 @@ fun StreamingScreen(
     Box(modifier.fillMaxSize().background(NobuzeroTheme.tokens.background)) {
         if (isTv) TvShellZone(viewModel, Modifier.fillMaxSize())
         else MobileHomeZone(viewModel, Modifier.fillMaxSize())
+
+        if (genreWindowSlice.visible) {
+            NewTvGenreWindowOverlay(slice = genreWindowSlice, isTv = isTv, vm = viewModel)
+        }
 
         if (detailSlice.selected != null) {
             if (isTv) TvDetailZone(viewModel) { viewModel.dispatch(StreamIntent.CloseDetail) }

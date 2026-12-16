@@ -175,6 +175,75 @@ class NewTvProvider(
         pageData
     }
 
+    /**
+     * Expands a single genre shelf for the "See All" Genre Window by aggregating matching
+     * global shelves across rotated `main.php` batches (preserving initial shelf order first).
+     */
+    suspend fun expandGenreShelf(
+        ottId: String,
+        shelf: GenreShelf
+    ): List<Media> = withContext(Dispatchers.IO) {
+        val safeOtt = NewTvCatalogSpec.findProvider(ottId).id
+        val rootKeyword = NewTvCatalogSpec.extractGenreKeyword(shelf.title)
+        val merged = linkedMapOf<String, Media>()
+        shelf.items.forEach { merged[it.id] = it }
+
+        if (rootKeyword == null) {
+            return@withContext merged.values.toList()
+        }
+
+        val apiBase = resolveBaseUrl()
+        val pagesToScan = if (safeOtt == "hs") listOf("all", "all") else listOf("all", "show", "movie")
+        val responses = coroutineScope {
+            pagesToScan.map { pg ->
+                async {
+                    runCatching {
+                        httpGetJson(
+                            url = "$apiBase/newtv/main.php",
+                            ott = safeOtt,
+                            extraHeaders = mapOf("page" to pg, "recentplay" to "", "watchlist" to "")
+                        )
+                    }.getOrNull()
+                }
+            }.awaitAll().filterNotNull()
+        }
+
+        for (resp in responses) {
+            val imgPoster = resp.optString("imgcdn").ifBlank { DEFAULT_POSTER_TEMPLATE }
+            val imgVertical = resp.optString("imgcdn_v").ifBlank { imgPoster }
+            val imgBackdrop = resp.optString("detailsimgcdn").ifBlank { DEFAULT_BACKDROP_TEMPLATE }
+            val postArr = resp.optJSONArray("post") ?: continue
+            for (i in 0 until postArr.length()) {
+                val obj = postArr.optJSONObject(i) ?: continue
+                val cate = obj.optString("cate").trim()
+                if (cate.isBlank() || NewTvCatalogSpec.isIndiaRegionalShelf(cate)) continue
+                if (!NewTvCatalogSpec.matchesGenreKeyword(cate, rootKeyword)) continue
+
+                val rowStyle = obj.optString("row", "h")
+                val template = if (rowStyle.equals("v", ignoreCase = true)) imgVertical else imgPoster
+                obj.optString("ids").split(',')
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .forEach { rawId ->
+                        val fullId = encodeId(safeOtt, rawId)
+                        if (!merged.containsKey(fullId)) {
+                            merged[fullId] = Media(
+                                id = fullId,
+                                title = detailCache[fullId]?.media?.title.orEmpty(),
+                                posterUrl = formatPosterUrl(template, rawId),
+                                backdropUrl = formatPosterUrl(imgBackdrop, rawId),
+                                overview = "",
+                                rating = null,
+                                year = null,
+                                type = inferTypeFromTab(NewTvTabType.ALL, cate)
+                            )
+                        }
+                    }
+            }
+        }
+        merged.values.toList()
+    }
+
     override suspend fun getCatalog(category: CatalogCategory, cursor: String?): PagedResult<Media> =
         withContext(Dispatchers.IO) {
             val defaultTab = when (category) {

@@ -4,6 +4,7 @@ import com.nobuzero.stream.core.zone.ZoneId
 import com.nobuzero.stream.data.AppReleaseInfo
 import com.nobuzero.stream.data.newtv.NewTvTabType
 import com.nobuzero.stream.domain.AppSettings
+import com.nobuzero.stream.domain.GenreShelf
 import com.nobuzero.stream.domain.Media
 import com.nobuzero.stream.presentation.controllers.SettingsSelectorPopup
 
@@ -41,6 +42,8 @@ sealed interface StreamIntent {
     data class SelectHomeTab(val tab: NewTvTabType) : StreamIntent
     data class SelectDiscoverOtt(val ottId: String) : StreamIntent
     data class SelectDiscoverTab(val tab: NewTvTabType) : StreamIntent
+    data class OpenGenreWindow(val shelf: GenreShelf, val ottId: String) : StreamIntent
+    data object CloseGenreWindow : StreamIntent
     data class RetryZone(val zoneId: ZoneId) : StreamIntent
     data class Navigate(val destination: AppDestination) : StreamIntent
     data class SelectSubProvider(val networkId: String) : StreamIntent

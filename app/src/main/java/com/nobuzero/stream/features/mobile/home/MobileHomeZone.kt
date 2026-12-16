@@ -143,18 +143,6 @@ private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: A
         verticalArrangement = Arrangement.spacedBy(tokens.sectionSpacing),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
-        item(key = "mob_providers", contentType = "provider_strip") {
-            NewTvProviderLogoStrip(
-                selectedOttId = homeFilter.ottId,
-                onSelect = { sp -> vm.dispatch(StreamIntent.SelectHomeOtt(sp.id)) }
-            )
-        }
-        item(key = "mob_provider_tabs", contentType = "provider_tabs") {
-            NewTvTabSelectorRow(
-                selectedTab = homeFilter.tab,
-                onSelect = { tab -> vm.dispatch(StreamIntent.SelectHomeTab(tab)) }
-            )
-        }
         item(key = "mob_hero", contentType = "hero") {
             when (val hz = heroSlice.state) {
                 ZoneUiState.Loading -> FixedHeroSkeleton(height = if (theme.heroStyle == HeroStyle.COMPACT) 208.dp else 256.dp)
@@ -183,6 +171,18 @@ private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: A
                 )
             }
         }
+        item(key = "mob_providers", contentType = "provider_strip") {
+            NewTvProviderLogoStrip(
+                selectedOttId = homeFilter.ottId,
+                onSelect = { sp -> vm.dispatch(StreamIntent.SelectHomeOtt(sp.id)) }
+            )
+        }
+        item(key = "mob_provider_tabs", contentType = "provider_tabs") {
+            NewTvTabSelectorRow(
+                selectedTab = homeFilter.tab,
+                onSelect = { tab -> vm.dispatch(StreamIntent.SelectHomeTab(tab)) }
+            )
+        }
         when (val sz = shelvesSlice.state) {
             ZoneUiState.Loading -> {
                 item(key = "mob_shelves_loading", contentType = "skeleton") {
@@ -207,6 +207,7 @@ private fun MobileHomeContent(vm: StreamViewModel, theme: ThemeConfig, tokens: A
                 ) { shelf ->
                     NewTvGenreShelfRail(
                         shelf = shelf,
+                        ottId = homeFilter.ottId,
                         zoneId = ZoneIds.HOME_RAIL_TRENDING,
                         vm = vm,
                         cardWidth = cardWidth

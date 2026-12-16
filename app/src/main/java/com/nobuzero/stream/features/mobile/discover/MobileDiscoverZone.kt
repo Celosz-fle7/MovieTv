@@ -109,6 +109,7 @@ fun MobileDiscoverZone(
                                 ) { shelf ->
                                     NewTvGenreShelfRail(
                                         shelf = shelf,
+                                        ottId = filter.ottId,
                                         zoneId = zoneId,
                                         vm = vm,
                                         cardWidth = cardWidth,

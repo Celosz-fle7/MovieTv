@@ -66,4 +66,13 @@ class NewTvCatalogSpecTest {
         val parsed = NewTvFilterQuery.parse(query.toCursor())
         assertEquals(query, parsed)
     }
+
+    @Test
+    fun genreKeywordExtractionAndMatchingWorkAcrossRelatedShelves() {
+        val animeRoot = NewTvCatalogSpec.extractGenreKeyword("Anime")
+        assertEquals("anime", animeRoot)
+        assertTrue(NewTvCatalogSpec.matchesGenreKeyword("Anime TV", animeRoot!!))
+        assertTrue(NewTvCatalogSpec.matchesGenreKeyword("Crunchyroll: Most Popular", animeRoot))
+        assertFalse(NewTvCatalogSpec.matchesGenreKeyword("Horror Movies", animeRoot))
+    }
 }

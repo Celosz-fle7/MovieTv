@@ -2,6 +2,7 @@ package com.nobuzero.stream.presentation.controllers
 
 import com.nobuzero.stream.core.zone.ZoneId
 import com.nobuzero.stream.core.zone.ZoneIds
+import com.nobuzero.stream.core.zone.ZoneLifecycle
 import com.nobuzero.stream.core.zone.ZoneLoadState
 import com.nobuzero.stream.core.zone.ZoneManager
 import com.nobuzero.stream.core.zone.ZoneSupervisor
@@ -30,6 +31,14 @@ data class SearchZoneSlice(
     val recentSearches: List<String> = emptyList(),
     val selectedGenre: String? = null,
     val genreChips: List<String> = listOf("Action", "Comedy", "Horror", "Sci-Fi", "Crime", "Anime", "Thriller")
+)
+
+data class GenreWindowSlice(
+    val visible: Boolean = false,
+    val ottId: String = "nf",
+    val title: String = "",
+    val items: List<Media> = emptyList(),
+    val expanding: Boolean = false
 )
 
 /**
@@ -66,6 +75,9 @@ class CatalogZoneController(
 
     private val _myListIds = MutableStateFlow<Set<String>>(emptySet())
     val myListIds: StateFlow<Set<String>> = _myListIds.asStateFlow()
+
+    private val _genreWindow = MutableStateFlow(GenreWindowSlice())
+    val genreWindow: StateFlow<GenreWindowSlice> = _genreWindow.asStateFlow()
 
     @Volatile private var kidsModeActive: Boolean = false
     @Volatile private var maxMaturityRating: String = "18+"
@@ -264,5 +276,40 @@ class CatalogZoneController(
                 _myListIds.value = updated
             }
         }
+    }
+
+    fun openGenreWindow(shelf: GenreShelf, ottId: String) {
+        val initial = MaturityFilter.filterMedia(shelf.items, kidsModeActive, maxMaturityRating)
+        zoneManager.setLifecycle(ZoneIds.GENRE_WINDOW, ZoneLifecycle.VISIBLE)
+        zoneManager.setLoadState(ZoneIds.GENRE_WINDOW, ZoneLoadState.Content(initial.size))
+        _genreWindow.value = GenreWindowSlice(
+            visible = true,
+            ottId = ottId,
+            title = shelf.title,
+            items = initial,
+            expanding = newTvProvider != null
+        )
+        val provider = newTvProvider ?: return
+        supervisor.launchZone(
+            zoneId = ZoneIds.GENRE_WINDOW,
+            onSuccess = {
+                val expanded = provider.expandGenreShelf(ottId, shelf)
+                val filtered = MaturityFilter.filterMedia(expanded, kidsModeActive, maxMaturityRating)
+                zoneManager.setLoadState(ZoneIds.GENRE_WINDOW, ZoneLoadState.Content(filtered.size))
+                _genreWindow.update { current ->
+                    if (!current.visible) current
+                    else current.copy(items = filtered, expanding = false)
+                }
+            },
+            onError = {
+                _genreWindow.update { it.copy(expanding = false) }
+            }
+        )
+    }
+
+    fun closeGenreWindow() {
+        supervisor.cancelZone(ZoneIds.GENRE_WINDOW)
+        zoneManager.setLifecycle(ZoneIds.GENRE_WINDOW, ZoneLifecycle.HIDDEN)
+        _genreWindow.value = GenreWindowSlice()
     }
 }

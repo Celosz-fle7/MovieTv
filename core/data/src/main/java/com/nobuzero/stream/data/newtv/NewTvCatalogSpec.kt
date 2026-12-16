@@ -179,4 +179,30 @@ object NewTvCatalogSpec {
             )
         }
     }
+
+    private val genreRoots = listOf(
+        "anime", "k-drama", "korean", "crime", "horror", "comedy", "comedies",
+        "action", "sci-fi", "thriller", "romance", "romantic", "drama",
+        "documentary", "documentaries", "fantasy", "mystery", "mysteries",
+        "family", "kids", "mcu", "marvel", "pixar", "disney", "workplace",
+        "medical", "supernatural", "retro", "war"
+    )
+
+    fun extractGenreKeyword(categoryTitle: String): String? {
+        val low = categoryTitle.lowercase()
+        return genreRoots.firstOrNull { low.contains(it) }
+    }
+
+    fun matchesGenreKeyword(candidateCategory: String, rootKeyword: String): Boolean {
+        val low = candidateCategory.lowercase()
+        return when (rootKeyword) {
+            "comedy", "comedies" -> low.contains("comedy") || low.contains("comedies") || low.contains("laughs")
+            "romantic", "romance" -> low.contains("romanc")
+            "mystery", "mysteries" -> low.contains("myster")
+            "documentary", "documentaries" -> low.contains("documentar")
+            "k-drama", "korean" -> low.contains("k-drama") || low.contains("korean")
+            "anime" -> low.contains("anime") || low.contains("crunchyroll")
+            else -> low.contains(rootKeyword)
+        }
+    }
 }
