@@ -37,12 +37,15 @@ data class NewTvPageData(
  * multi-OTT catalog (`nf`, `pv`, `hs`), episode pagination, and HLS `.m3u8` resolution with `Referer`.
  */
 class NewTvProvider(
-    private val userToken: String = DEFAULT_USER_TOKEN,
-    private val fallbackBaseUrl: String = DEFAULT_BASE_URL
+    userToken: String = DEFAULT_USER_TOKEN,
+    private val fallbackBaseUrl: String = DEFAULT_BASE_URL,
+    private val hardcodedOtp: String = DEFAULT_OTP
 ) : StreamingProvider {
 
     override val providerId: String = "newtv"
 
+    private val tokenLock = Any()
+    @Volatile private var activeUserToken: String = userToken
     @Volatile private var cachedBaseUrl: String? = null
     @Volatile private var baseUrlExpiresAtMs: Long = 0L
 
@@ -529,6 +532,27 @@ class NewTvProvider(
         ott: String,
         extraHeaders: Map<String, String> = emptyMap()
     ): JSONObject {
+        val apiBase = extractApiBase(url)
+        var token = activeUserToken
+        if (token.isBlank()) {
+            token = refreshUserToken(apiBase)
+        }
+
+        val firstJson = executeJsonRequest(url, ott, token, extraHeaders)
+        if (!firstJson.optString("status").equals("otp", ignoreCase = true)) {
+            return firstJson
+        }
+
+        val refreshed = refreshUserToken(apiBase, failedToken = token)
+        return executeJsonRequest(url, ott, refreshed, extraHeaders)
+    }
+
+    private fun executeJsonRequest(
+        url: String,
+        ott: String,
+        token: String,
+        extraHeaders: Map<String, String>
+    ): JSONObject {
         val hdrs = linkedMapOf(
             "User-Agent" to USER_AGENT,
             "X-Requested-With" to X_REQUESTED_WITH,
@@ -537,11 +561,43 @@ class NewTvProvider(
             "Expires" to "0",
             "Accept" to "application/json, text/plain, */*",
             "ott" to ott,
-            "usertoken" to userToken
+            "usertoken" to token
         )
         hdrs.putAll(extraHeaders)
-        val raw = httpGetRaw(url, hdrs)
-        return JSONObject(raw)
+        return JSONObject(httpGetRaw(url, hdrs))
+    }
+
+    private fun refreshUserToken(apiBase: String, failedToken: String? = null): String {
+        synchronized(tokenLock) {
+            val current = activeUserToken
+            if (current.isNotBlank() && (failedToken == null || current != failedToken)) {
+                return current
+            }
+            val raw = httpGetRaw(
+                url = "$apiBase/newtv/otp.php",
+                headers = mapOf(
+                    "User-Agent" to USER_AGENT,
+                    "X-Requested-With" to X_REQUESTED_WITH,
+                    "Pragma" to "no-cache",
+                    "Cache-Control" to "no-cache, no-store, must-revalidate",
+                    "Expires" to "0",
+                    "Accept" to "application/json, text/plain, */*",
+                    "otp" to hardcodedOtp
+                )
+            )
+            val json = JSONObject(raw)
+            val fresh = json.optString("usertoken").trim()
+            if (fresh.isBlank() || fresh.equals("none", ignoreCase = true)) {
+                throw ProviderHttpException(401, "Gagal memperoleh sesi baru dari otp.php (otp=$hardcodedOtp).")
+            }
+            activeUserToken = fresh
+            return fresh
+        }
+    }
+
+    private fun extractApiBase(fullUrl: String): String {
+        val idx = fullUrl.indexOf("/newtv/")
+        return if (idx > 0) fullUrl.substring(0, idx) else resolveBaseUrl()
     }
 
     private fun httpGetRaw(url: String, headers: Map<String, String>): String {
@@ -638,8 +694,8 @@ class NewTvProvider(
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:136.0) Gecko/20100101 Firefox/136.0 /OS.GatuNewTV v1.0"
         const val X_REQUESTED_WITH = "NetmirrorNewTV v1.0"
-        private const val DEFAULT_USER_TOKEN =
-            "fdf1c12945ef0b3cafb2a6ef787090ed::71234786c3274548205d7a0db1a14e92::1797254125::di"
+        const val DEFAULT_OTP = "111111"
+        private const val DEFAULT_USER_TOKEN = ""
         private const val ID_PLACEHOLDER = "------------------"
         private const val DEFAULT_POSTER_TEMPLATE = "https://imgcdn.kim/poster/341/$ID_PLACEHOLDER.jpg"
         private const val DEFAULT_BACKDROP_TEMPLATE = "https://imgcdn.kim/poster/h/$ID_PLACEHOLDER.jpg"
