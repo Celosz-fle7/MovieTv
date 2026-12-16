@@ -62,7 +62,7 @@ class NewTvProvider(
         )
     }
 
-    override suspend fun getHeroCarousel(): List<Media> = withContext(Dispatchers.IO) {
+    suspend fun getHeroCarousel(): List<Media> = withContext(Dispatchers.IO) {
         val page = loadProviderPage(ottId = "nf", tab = NewTvTabType.ALL)
         page.heroItems.ifEmpty { page.shelves.firstOrNull()?.items?.take(5).orEmpty() }
     }
